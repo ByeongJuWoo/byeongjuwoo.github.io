@@ -101,12 +101,19 @@
       .catchphrase .cp-emoji { width: 1.7rem; }
     }
     .catchphrase .cp-emoji { display: inline-block; width: 2.2rem; text-indent: 0; }
-    .catchphrase .cp-emoji img { height: 1.35em; width: auto; vertical-align: -0.25em; }
+    .catchphrase p.b { padding-left: 1.3rem; text-indent: -1.3rem; }
+    .catchphrase p.b .cp-emoji { width: 1.3rem; font-weight: 700; font-size: 1.5em; line-height: 1; vertical-align: -0.08em; }
+    @media (max-width: 640px) {
+      .catchphrase p.b { padding-left: 1.1rem; text-indent: -1.1rem; }
+      .catchphrase p.b .cp-emoji { width: 1.1rem; }
+    }
     .catchphrase strong { color: #111827; }
     .catchphrase strong.c-forest { color: #157a3d; }
     .catchphrase strong.c-trees { color: #66bb6a; }
 
-    .pw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: end; margin: 1.5rem auto 0; width: 90%; }
+    .pw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: end; margin: 0.5rem 0 0; }
+    .pw-wrap { width: 90%; margin: 1.5rem auto 0; }
+    .pw-wrap > img { width: 100%; height: auto; display: block; mix-blend-mode: multiply; }
     .pw-col { text-align: center; }
     .pw-col img { width: 100%; height: auto; display: block; }
     .pw-bars { position: relative; height: 200px; margin-top: 0.75rem; display: flex; align-items: flex-end; justify-content: center; border-bottom: 2px solid #111827; }
@@ -285,8 +292,8 @@
       <img src="static/images/fig2_highlevel_idea.png"
            alt="Hierarchical vision-language learning diagram.">
       <div class="catchphrase">
-        <p><span class="cp-emoji"><img src="static/images/emoji_tree.png" alt="🌲"></span>A correct understanding of the <strong>whole</strong> should be established by understanding what its constituent <strong>parts</strong> are and where they are.</p>
-        <p><span class="cp-emoji"><img src="static/images/emoji_forest.png" alt="🌲"></span>We place <strong>part-level alignment</strong> (<strong class="c-trees">trees</strong>) beneath <strong>whole-level alignment</strong> (<strong class="c-forest">forest</strong>) in Vision-Language Models, so that whole semantics are built from localized part semantics.</p>
+        <p class="b"><span class="cp-emoji">•</span>A correct understanding of the <strong>whole</strong> should be established by understanding what its constituent <strong>parts</strong> are and where they are.</p>
+        <p class="b"><span class="cp-emoji">•</span>We place <strong>part-level alignment</strong> (<strong class="c-trees">trees</strong>) beneath <strong>whole-level alignment</strong> (<strong class="c-forest">forest</strong>) in Vision-Language Models, so that whole semantics are built from localized part semantics.</p>
       </div>
     </figure>
   </div>
@@ -303,8 +310,8 @@
            alt="Fine-grained image-text retrieval challenge.">
     </figure>
     <div class="catchphrase">
-      <p><span class="cp-emoji">(a)</span>Among visually similar bus images, only the correct image contains all entities described in the long caption, including the hatchback car and the stone building.</p>
-      <p><span class="cp-emoji">(b)</span>Our model retrieves the correct image, while the baseline fails.</p>
+      <p class="b"><span class="cp-emoji">•</span><strong>(a)</strong> Fine-grained image-text understanding with long, detailed captions requires accounting for every detail that makes up an image. For example, among visually similar bus images, only one contains every entity in the caption, such as the hatchback car and the stone building.</p>
+      <p class="b"><span class="cp-emoji">•</span><strong>(b)</strong> Our model retrieves the correct image, while the baseline fails.</p>
     </div>
   </div>
 </section>
@@ -319,9 +326,9 @@
            alt="Overview of the CAFT framework.">
     </figure>
     <div class="catchphrase">
-      <p><span class="cp-emoji">🖼️</span>The vision branch parses the scene fine-to-coarse, grouping superpixel tokens into larger segments between ViT blocks.</p>
-      <p><span class="cp-emoji">📝</span>The language branch encodes each sub-caption with a Part-text Transformer, then aggregates them with a Whole-text Transformer.</p>
-      <p><span class="cp-emoji">🌲</span>Intermediate visual features align with part-texts (<strong class="c-trees">trees</strong>), while final visual features align with the whole text (<strong class="c-forest">forest</strong>).</p>
+      <p class="b"><span class="cp-emoji">•</span>The vision branch parses the scene fine-to-coarse, grouping superpixel tokens into larger segments between ViT blocks.</p>
+      <p class="b"><span class="cp-emoji">•</span>The language branch encodes each sub-caption with a Part-text Transformer, then aggregates them with a Whole-text Transformer.</p>
+      <p class="b"><span class="cp-emoji">•</span>Each part text aligns with the features of its corresponding image region (<strong class="c-trees">trees</strong>), while the whole text aligns with the image-level representation (<strong class="c-forest">forest</strong>).</p>
     </div>
   </div>
 </section>
@@ -329,24 +336,19 @@
 <!-- ========== PART → WHOLE IS KEY ========== -->
 <section class="paper-section" style="background: #fafafa;">
   <div class="container is-max-desktop">
-    <h2 class="section-title has-text-centered">Part <span style="color:#15803d">&rarr;</span> Whole Alignment Is the Key to Global Understanding</h2>
-    <div class="pw-grid">
-      <div class="pw-col">
-        <img src="static/images/ablation_a.png" alt="(a) Whole alignment: whole-level alignment only at the final layer.">
-        <div class="pw-bars"><div class="pw-bar" style="height:25.0%"><span class="val">72.5</span></div></div>
+    <h2 class="section-title has-text-centered">Part &rarr; Whole Alignment Is the Key to Global Understanding</h2>
+    <div class="pw-wrap">
+      <img src="static/images/ablation_all.png" alt="Three alignment strategies: (a) Whole alignment, (b) Part + Whole alignment at the same last layer, (c) Part to Whole alignment with part-level alignment at intermediate layers.">
+      <div class="pw-grid">
+        <div class="pw-col"><div class="pw-bars"><div class="pw-bar" style="height:25.0%"><span class="val">72.5</span></div></div></div>
+        <div class="pw-col"><div class="pw-bars"><div class="pw-bar" style="height:26.0%"><span class="val">72.6</span></div></div></div>
+        <div class="pw-col"><div class="pw-bars"><div class="pw-bar ours" style="height:81.0%"><span class="val">78.1</span><span class="gain">+5.6</span></div></div></div>
       </div>
-      <div class="pw-col">
-        <img src="static/images/ablation_b.png" alt="(b) Part + Whole alignment: part-level and whole-level alignment at the same final layer.">
-        <div class="pw-bars"><div class="pw-bar" style="height:26.0%"><span class="val">72.6</span></div></div>
-      </div>
-      <div class="pw-col">
-        <img src="static/images/ablation_c.png" alt="(c) Part to Whole alignment: part-level alignment at intermediate layers, whole-level at the final layer.">
-        <div class="pw-bars"><div class="pw-bar ours" style="height:81.0%"><span class="val">78.1</span><span class="gain">+5.6</span></div></div>
-      </div>
+      <p class="pw-note">Ablation study on long text-image retrieval (mean R@1 over 5 benchmarks).</p>
     </div>
     <div class="catchphrase">
-      <p><span class="cp-emoji">⚖️</span>Adding part-level alignment at the same last layer as whole-level alignment barely helps.</p>
-      <p><span class="cp-emoji">🚀</span>Establishing parts at intermediate layers and composing them into the whole gives a large gain (+5.6).</p>
+      <p class="b"><span class="cp-emoji">•</span><strong>(a) vs. (b):</strong> Part-level alignment applied alongside whole-level alignment at the final layer barely helps.</p>
+      <p class="b"><span class="cp-emoji">•</span><strong>(b) vs. (c):</strong> Applying part-level alignment at intermediate layers gives a large gain, as whole semantics can be built from aligned part semantics.</p>
     </div>
   </div>
 </section>
@@ -361,8 +363,8 @@
            alt="CAFT spatially precise grounding attention maps.">
     </figure>
     <div class="catchphrase">
-      <p><span class="cp-emoji">🎯</span>Attention maps for each sub-caption localize the relevant regions across scales and positions, with sharp, object-aware boundaries.</p>
-      <p><span class="cp-emoji">🙅</span>The maps stay inactive for irrelevant captions (last example), showing robustness to mismatched semantic cues.</p>
+      <p class="b"><span class="cp-emoji">•</span>Attention maps for each sub-caption localize the relevant regions across scales and positions, with sharp, object-aware boundaries.</p>
+      <p class="b"><span class="cp-emoji">•</span>The maps stay inactive for irrelevant captions (last example), showing robustness to mismatched semantic cues.</p>
     </div>
   </div>
 </section>
@@ -399,8 +401,7 @@
     </div>
     <p class="pw-note" style="text-align:left;">Zero-shot long text-image retrieval, R@1 (I2T / T2I). Best in <strong>bold</strong>, second-best <u>underlined</u>; † uses bounding box annotations.</p>
     <div class="catchphrase">
-      <p><span class="cp-emoji">🏆</span>With only 30M image-text pairs, CAFT improves R@1 by up to 5.4% over prior methods.</p>
-      <p><span class="cp-emoji">💪</span>It even surpasses models fine-tuned from far larger pre-training data.</p>
+      <p class="b"><span class="cp-emoji">•</span>Trained on only 30M image-text pairs, CAFT outperforms both models trained from scratch and methods fine-tuned from CLIP.</p>
     </div>
   </div>
 </section>
@@ -418,8 +419,8 @@
       </figure>
     </div>
     <div class="catchphrase">
-      <p><span class="cp-emoji">⚡</span>CAFT sits in the upper right: strong on short-text retrieval (67.1 I2T / 52.6 T2I on MSCOCO) while leading on long-text retrieval.</p>
-      <p><span class="cp-emoji">📈</span>It consistently outperforms FLAIR from 3M to 30M training pairs, showing robust scaling behavior.</p>
+      <p class="b"><span class="cp-emoji">•</span>Beyond long text, CAFT stays competitive on conventional short-text retrieval (MSCOCO), even beating SigLIP.</p>
+      <p class="b"><span class="cp-emoji">•</span>CAFT scales well with data, improving steadily as training grows from 3M to 30M pairs.</p>
     </div>
   </div>
 </section>
