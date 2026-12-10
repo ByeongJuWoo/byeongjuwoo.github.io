@@ -60,7 +60,7 @@
     .btn-links { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 1rem; }
 
     section.paper-section { padding: 3rem 1.5rem; }
-    section.paper-section + section.paper-section { border-top: 1px solid #e5e7eb; }
+    
 
     .section-title {
       font-family: 'Google Sans', sans-serif;
@@ -71,6 +71,10 @@
     }
 
     .paper-figure { margin: 1.5rem 0; text-align: center; }
+    .paper-figure.flat { margin-top: 0; }
+    .paper-figure.wide figcaption { max-width: 960px; margin-left: auto; margin-right: auto; }
+    .paper-figure.wide img { width: 100%; }
+    .paper-figure.flat img { border-radius: 0; box-shadow: none; }
     .paper-figure img { max-width: 100%; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
     .paper-figure figcaption {
       margin-top: 0.85rem;
@@ -80,6 +84,32 @@
       text-align: left;
     }
     .paper-figure figcaption strong { color: #374151; }
+
+    .catchphrase { margin-top: 1.5rem; text-align: left; max-width: 52rem; margin-left: auto; margin-right: auto; }
+    .catchphrase p {
+      font-family: 'Google Sans', sans-serif;
+      font-size: 1.35rem;
+      font-weight: 500;
+      line-height: 1.55;
+      color: #1f2937;
+      margin-bottom: 0.9rem;
+      padding-left: 2.2rem;
+      text-indent: -2.2rem;
+    }
+    .catchphrase .cp-emoji { display: inline-block; width: 2.2rem; text-indent: 0; }
+    .catchphrase strong { color: #111827; }
+
+    .pw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: end; margin-top: 1.5rem; }
+    .pw-col { text-align: center; }
+    .pw-col img { width: 100%; height: auto; display: block; }
+    .pw-bars { position: relative; height: 200px; margin-top: 0.75rem; display: flex; align-items: flex-end; justify-content: center; border-bottom: 2px solid #111827; }
+    .pw-bar { width: 52%; max-width: 120px; background: #e5e7eb; border: 2px solid #6b7280; border-bottom: none; position: relative; }
+    .pw-bar .val { position: absolute; top: -1.7rem; left: 0; right: 0; font-weight: 700; font-size: 1.15rem; color: #1f2937; }
+    .pw-bar .gain { position: absolute; top: 0.4rem; left: 0; right: 0; font-weight: 700; font-size: 1.05rem; color: #15803d; }
+    .pw-bar.ours { background: #dcfce7; border-color: #15803d; }
+    .pw-bar.ours .val { color: #15803d; font-size: 1.3rem; top: -1.9rem; }
+    .pw-ref { position: absolute; left: 0; right: 0; border-top: 2px dotted #374151; }
+    .pw-note { font-size: 0.9rem; color: #6b7280; margin-top: 0.75rem; text-align: center; }
 
     .tldr-box {
       background: #f5f3ff;
@@ -105,7 +135,7 @@
       font-family: 'Google Sans', sans-serif;
       font-size: 1.05rem;
       font-weight: 500;
-      margin-top: 1.6rem;
+      margin-top: 1rem;
     }
     .venue-badge strong {
       color: #1f2937;
@@ -159,7 +189,7 @@
 
 <!-- ========== HERO ========== -->
 <section class="hero is-white">
-  <div class="hero-body" style="padding-bottom: 2rem;">
+  <div class="hero-body" style="padding-bottom: 0.5rem;">
     <div class="container is-max-desktop has-text-centered">
 
       <h1 class="title is-2 publication-title" style="margin-bottom: 1rem;">
@@ -194,9 +224,9 @@
           <span class="icon"><i class="fab fa-github"></i></span>
           <span>Code</span>
         </a>
-        <a href="https://byeongju.me/CAFT/blog" class="button is-dark is-rounded is-normal">
-          <span class="icon"><i class="fas fa-blog"></i></span>
-          <span>Blog</span>
+        <a href="https://web.eecs.umich.edu/~stellayu/publication/doc/2026caftPoster.pdf" class="button is-dark is-rounded is-normal">
+          <span class="icon"><i class="fas fa-image"></i></span>
+          <span>Poster</span>
         </a>
         <a href="https://huggingface.co/byeongju-woo/CAFT" class="button is-dark is-rounded is-normal">
           <span class="icon">
@@ -218,23 +248,21 @@
 </section>
 
 <!-- ========== FIG 2 — before abstract, no section header ========== -->
-<section class="paper-section" style="background: #fafafa; padding-top: 2rem; padding-bottom: 2rem;">
+<section class="paper-section" style="background: #fff; padding-top: 1.1rem; padding-bottom: 1.5rem;">
   <div class="container is-max-desktop">
-    <figure class="paper-figure">
+    <figure class="paper-figure flat">
       <img src="static/images/fig2_highlevel_idea.png"
            alt="Hierarchical vision-language learning diagram.">
-      <figcaption>
-        <strong>Hierarchical vision-language learning.</strong>
-        A correct understanding of the whole is established by understanding its constituent parts.
-        We place part-level alignment (<em>trees</em>) beneath whole-level alignment (<em>forest</em>),
-        so that whole semantics are built from localized part semantics.
-      </figcaption>
+      <div class="catchphrase">
+        <p><span class="cp-emoji">🌲</span>A correct understanding of the <em>whole</em> should be established by understanding what its constituent <em>parts</em> are and where they are.</p>
+        <p><span class="cp-emoji">🔗</span>We place <em>part-level</em> alignment (<strong>trees</strong>) beneath <em>whole-level</em> alignment (<strong>forest</strong>), so that whole semantics are built from localized part semantics.</p>
+      </div>
     </figure>
   </div>
 </section>
 
 <!-- ========== ABSTRACT ========== -->
-<section class="paper-section">
+<section class="paper-section" style="background: #fafafa;">
   <div class="container is-max-desktop">
     <h2 class="section-title has-text-centered">Abstract</h2>
     <div class="abstract-text">
@@ -265,11 +293,11 @@
 </section>
 
 <!-- ========== MOTIVATION (Fig 1) ========== -->
-<section class="paper-section" style="background: #fafafa;">
-  <div class="container is-max-desktop">
+<section class="paper-section">
+  <div class="container" style="max-width: 1280px;">
 
-    <figure class="paper-figure">
-      <img src="static/images/fig1_problem.png"
+    <figure class="paper-figure flat wide">
+      <img src="static/images/fig1_problem_hi.png"
            alt="Fine-grained image-text retrieval challenge.">
       <figcaption>
         <strong>Fine-grained image-text retrieval requires composing local
@@ -285,7 +313,7 @@
 </section>
 
 <!-- ========== METHOD (Fig 3) ========== -->
-<section class="paper-section">
+<section class="paper-section" style="background: #fafafa;">
   <div class="container is-max-desktop">
     <h2 class="section-title has-text-centered">Method</h2>
 
@@ -316,6 +344,32 @@
       </figcaption>
     </figure>
 
+  </div>
+</section>
+
+<!-- ========== PART → WHOLE IS KEY ========== -->
+<section class="paper-section">
+  <div class="container is-max-desktop">
+    <h2 class="section-title has-text-centered">Part <span style="color:#15803d">&rarr;</span> Whole Alignment Is Key</h2>
+    <p class="has-text-centered" style="font-size:1.05rem; color:#374151; max-width:46rem; margin:0 auto;">
+      Adding part-level alignment next to whole-level alignment in a flat manner barely helps.
+      Establishing parts at intermediate layers and composing them into the whole gives a large gain.
+    </p>
+    <div class="pw-grid">
+      <div class="pw-col">
+        <img src="static/images/ablation_a.png" alt="(a) Whole alignment: whole-level alignment only at the final layer.">
+        <div class="pw-bars"><div class="pw-bar" style="height:25.0%"><span class="val">72.5</span></div></div>
+      </div>
+      <div class="pw-col">
+        <img src="static/images/ablation_b.png" alt="(b) Part + Whole alignment: part-level and whole-level alignment at the same final layer.">
+        <div class="pw-bars"><div class="pw-bar" style="height:26.0%"><span class="val">72.6</span></div></div>
+      </div>
+      <div class="pw-col">
+        <img src="static/images/ablation_c.png" alt="(c) Part to Whole alignment: part-level alignment at intermediate layers, whole-level at the final layer.">
+        <div class="pw-bars"><div class="pw-bar ours" style="height:81.0%"><span class="val">78.1</span><span class="gain">+5.6</span></div></div>
+      </div>
+    </div>
+    <p class="pw-note">Mean zero-shot long-caption retrieval R@1 over 5 benchmarks (DCI, DOCCI, SV-10k, Urban-1k, IIW; I2T/T2I), CC3M-recap. Bar axis starts at 70.</p>
   </div>
 </section>
 
