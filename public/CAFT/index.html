@@ -72,7 +72,6 @@
 
     .paper-figure { margin: 1.5rem 0; text-align: center; }
     .paper-figure.flat { margin-top: 0; }
-    .paper-figure.wide figcaption { max-width: 960px; margin-left: auto; margin-right: auto; }
     .paper-figure.wide img { width: 100%; }
     .paper-figure.flat img { border-radius: 0; box-shadow: none; }
     .paper-figure img { max-width: 100%; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
@@ -88,7 +87,7 @@
     .catchphrase { margin-top: 1.5rem; text-align: left; max-width: 52rem; margin-left: auto; margin-right: auto; }
     .catchphrase p {
       font-family: 'Google Sans', sans-serif;
-      font-size: 1.35rem;
+      font-size: 1.2rem;
       font-weight: 500;
       line-height: 1.55;
       color: #1f2937;
@@ -96,8 +95,14 @@
       padding-left: 2.2rem;
       text-indent: -2.2rem;
     }
+    @media (max-width: 640px) {
+      .catchphrase p { font-size: 0.92rem; padding-left: 1.6rem; text-indent: -1.6rem; }
+      .catchphrase .cp-emoji { width: 1.6rem; }
+    }
     .catchphrase .cp-emoji { display: inline-block; width: 2.2rem; text-indent: 0; }
     .catchphrase strong { color: #111827; }
+    .catchphrase strong.c-forest { color: #157a3d; }
+    .catchphrase strong.c-trees { color: #66bb6a; }
 
     .pw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: end; margin-top: 1.5rem; }
     .pw-col { text-align: center; }
@@ -110,6 +115,30 @@
     .pw-bar.ours .val { color: #15803d; font-size: 1.3rem; top: -1.9rem; }
     .pw-ref { position: absolute; left: 0; right: 0; border-top: 2px dotted #374151; }
     .pw-note { font-size: 0.9rem; color: #6b7280; margin-top: 0.75rem; text-align: center; }
+
+    .sota-wrap { overflow-x: auto; margin-top: 1rem; }
+    .sota-table { border-collapse: collapse; width: 100%; font-size: 0.85rem; white-space: nowrap; color: #1f2937; border-top: 2px solid #111827; border-bottom: 2px solid #111827; }
+    .sota-table th, .sota-table td { padding: 0.22rem 0.5rem; text-align: center; }
+    .sota-table th { text-align: center; color: #111827; }
+    .sota-table th.m, .sota-table th.d { text-align: left; }
+    .sota-table .m { text-align: left; }
+    .sota-table .d { text-align: left; color: #4b5563; }
+    .sota-table thead th { border-bottom: 1px solid #9ca3af; }
+    .sota-table thead tr:first-child th { border-bottom: none; padding-bottom: 0; }
+    .sota-table tr.grp td { text-align: left; font-style: italic; padding-top: 0.6rem; border-top: 1px solid #9ca3af; }
+    .sota-table tr.grp:first-child td { border-top: none; }
+    .sota-table tr.ours td { font-weight: 700; border-top: 1px solid #e5e7eb; }
+    .sota-table tr.delta td { font-weight: 700; color: #15803d; font-style: italic; }
+    .sota-table tr.delta td:not(.m):not(.d) { font-style: normal; }
+    @media (max-width: 640px) { .sota-table { font-size: 0.75rem; } .sota-table th, .sota-table td { padding: 0.2rem 0.35rem; } }
+
+    .ss-row { display: flex; gap: 1.25rem; align-items: stretch; margin-top: 1.25rem; }
+    .ss-row figure { margin: 0; text-align: center; min-width: 0; }
+    .ss-row img { width: 100%; height: auto; display: block; }
+    .ss-row figcaption { font-size: 0.9rem; color: #6b7280; margin-top: 0.5rem; }
+    .ss-tradeoff { flex: 1.18 1 0; }
+    .ss-scaling { flex: 3.47 1 0; }
+    @media (max-width: 760px) { .ss-row { flex-direction: column; } }
 
     .tldr-box {
       background: #f5f3ff;
@@ -254,8 +283,8 @@
       <img src="static/images/fig2_highlevel_idea.png"
            alt="Hierarchical vision-language learning diagram.">
       <div class="catchphrase">
-        <p><span class="cp-emoji">🌲</span>A correct understanding of the <em>whole</em> should be established by understanding what its constituent <em>parts</em> are and where they are.</p>
-        <p><span class="cp-emoji">🔗</span>We place <em>part-level</em> alignment (<strong>trees</strong>) beneath <em>whole-level</em> alignment (<strong>forest</strong>), so that whole semantics are built from localized part semantics.</p>
+        <p><span class="cp-emoji">🌲</span>A correct understanding of the <strong>whole</strong> should be established by understanding what its constituent <strong>parts</strong> are and where they are.</p>
+        <p><span class="cp-emoji">🔗</span>We place <strong>part-level</strong> alignment (<strong class="c-trees">trees</strong>) beneath <strong>whole-level</strong> alignment (<strong class="c-forest">forest</strong>) in Vision-Language Models, so that whole semantics are built from localized part semantics.</p>
       </div>
     </figure>
   </div>
@@ -294,7 +323,7 @@
 
 <!-- ========== MOTIVATION (Fig 1) ========== -->
 <section class="paper-section">
-  <div class="container" style="max-width: 1280px;">
+  <div class="container is-max-desktop">
 
     <figure class="paper-figure flat wide">
       <img src="static/images/fig1_problem_hi.png"
@@ -351,10 +380,6 @@
 <section class="paper-section">
   <div class="container is-max-desktop">
     <h2 class="section-title has-text-centered">Part <span style="color:#15803d">&rarr;</span> Whole Alignment Is Key</h2>
-    <p class="has-text-centered" style="font-size:1.05rem; color:#374151; max-width:46rem; margin:0 auto;">
-      Adding part-level alignment next to whole-level alignment in a flat manner barely helps.
-      Establishing parts at intermediate layers and composing them into the whole gives a large gain.
-    </p>
     <div class="pw-grid">
       <div class="pw-col">
         <img src="static/images/ablation_a.png" alt="(a) Whole alignment: whole-level alignment only at the final layer.">
@@ -369,36 +394,22 @@
         <div class="pw-bars"><div class="pw-bar ours" style="height:81.0%"><span class="val">78.1</span><span class="gain">+5.6</span></div></div>
       </div>
     </div>
-    <p class="pw-note">Mean zero-shot long-caption retrieval R@1 over 5 benchmarks (DCI, DOCCI, SV-10k, Urban-1k, IIW; I2T/T2I), CC3M-recap. Bar axis starts at 70.</p>
+    <p class="pw-note">Ablation study on long text-image retrieval (mean R@1 over 5 benchmarks).</p>
+    <div class="abstract-text" style="margin-top: 1.5rem;">
+      <p>
+        Adding part-level alignment next to whole-level alignment in a flat manner barely helps.
+        Establishing parts at intermediate layers and composing them into the whole gives a large gain.
+      </p>
+    </div>
   </div>
 </section>
 
-<!-- ========== RESULTS (Fig 5) ========== -->
+<!-- ========== VISUAL GROUNDING (Fig 5) ========== -->
 <section class="paper-section" style="background: #fafafa;">
   <div class="container is-max-desktop">
-    <h2 class="section-title has-text-centered">Results</h2>
+    <h2 class="section-title has-text-centered">Visual Grounding Emerges Without Region Labels</h2>
 
-    <h3 style="font-family: 'Google Sans', sans-serif; font-size: 1.2rem; font-weight: 700; color: #1f2937; margin-bottom: 0.75rem;">
-      Long-Text Image–Text Retrieval
-    </h3>
-    <p style="font-size: 1rem; line-height: 1.8; color: #374151; margin-bottom: 1rem;">
-      CAFT achieves state-of-the-art performance on six long-text retrieval benchmarks,
-      improving R@1 by up to 5.4% over prior methods, and exhibits strong scaling behavior.
-    </p>
-    <div style="margin-bottom: 2.5rem;">
-      <span class="result-tag">DCI</span>
-      <span class="result-tag">DOCCI</span>
-      <span class="result-tag">ShareGPT4V-1k</span>
-      <span class="result-tag">ShareGPT4V-10k</span>
-      <span class="result-tag">Urban-1k</span>
-      <span class="result-tag">IIW</span>
-    </div>
-
-    <h3 style="font-family: 'Google Sans', sans-serif; font-size: 1.2rem; font-weight: 700; color: #1f2937; margin-bottom: 0.75rem;">
-      Spatially Precise Grounding
-    </h3>
-
-    <figure class="paper-figure">
+    <figure class="paper-figure flat">
       <img src="static/images/fig5_grounding.png"
            alt="CAFT spatially precise grounding attention maps.">
       <figcaption>
@@ -410,6 +421,57 @@
       </figcaption>
     </figure>
 
+  </div>
+</section>
+
+<!-- ========== SOTA ========== -->
+<section class="paper-section">
+  <div class="container is-max-desktop">
+    <h2 class="section-title has-text-centered">State-of-the-art on 6 Long Text-Image Benchmarks</h2>
+
+    <div class="sota-wrap">
+      <table class="sota-table">
+        <thead>
+        <tr><th rowspan="2" class="m">Method</th><th rowspan="2" class="d">Data</th><th colspan="2">DCI</th><th colspan="2">DOCCI</th><th colspan="2">SV-1k</th><th colspan="2">SV-10k</th><th colspan="2">Urban-1k</th><th colspan="2">IIW</th></tr>
+        <tr><th>I2T</th><th>T2I</th><th>I2T</th><th>T2I</th><th>I2T</th><th>T2I</th><th>I2T</th><th>T2I</th><th>I2T</th><th>T2I</th><th>I2T</th><th>T2I</th></tr>
+        </thead>
+        <tbody>
+        <tr class="grp"><td colspan="14">Trained on Short-Captions Only</td></tr>
+        <tr><td class="m">OpenCLIP</td><td class="d">2B</td><td>56.0</td><td>55.4</td><td>–</td><td>–</td><td>90.3</td><td>87.7</td><td>69.6</td><td>66.8</td><td>69.5</td><td>65.8</td><td>–</td><td>–</td></tr>
+        <tr><td class="m">SigLIP</td><td class="d">10B</td><td>57.7</td><td>56.2</td><td>–</td><td>–</td><td>85.8</td><td>83.4</td><td>83.4</td><td>63.0</td><td>62.7</td><td>62.1</td><td>–</td><td>–</td></tr>
+        <tr class="grp"><td colspan="14">Trained on Short Captions → Finetuned on Long-Captions</td></tr>
+        <tr><td class="m">Long-CLIP</td><td class="d">400M→1M</td><td>51.6</td><td>57.1</td><td>63.1</td><td>71.4</td><td>90.6</td><td>87.4</td><td>73.1</td><td>62.0</td><td>78.9</td><td>79.5</td><td>–</td><td>–</td></tr>
+        <tr><td class="m">TULIP</td><td class="d">400M→1M</td><td>–</td><td>–</td><td>–</td><td>–</td><td><u>98.6</u></td><td><u>98.6</u></td><td>–</td><td>–</td><td>88.1</td><td>86.6</td><td>–</td><td>–</td></tr>
+        <tr><td class="m">FineLIP</td><td class="d">400M→1M</td><td>–</td><td>–</td><td><u>80.0</u></td><td>78.1</td><td>–</td><td>–</td><td>–</td><td>–</td><td>91.2</td><td>90.0</td><td>–</td><td>–</td></tr>
+        <tr><td class="m">DeBias-CLIP</td><td class="d">400M→1M</td><td><u>68.5</u></td><td><u>67.6</u></td><td>79.7</td><td><u>80.0</u></td><td>–</td><td>–</td><td>–</td><td>–</td><td><u>93.1</u></td><td><u>93.0</u></td><td>–</td><td>–</td></tr>
+        <tr><td class="m">FG-CLIP<sup>†</sup></td><td class="d">400M→1.6B</td><td>61.8</td><td>60.6</td><td>–</td><td>–</td><td>96.7</td><td>94.9</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+        <tr><td class="m">FG-CLIP 2<sup>†</sup></td><td class="d">10B→1.6B</td><td>64.5</td><td>64.9</td><td>–</td><td>–</td><td>95.8</td><td>95.4</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+        <tr class="grp"><td colspan="14">Trained on Long-Captions from Scratch</td></tr>
+        <tr><td class="m">LoTLIP</td><td class="d">100M</td><td>62.1</td><td>61.0</td><td>–</td><td>–</td><td>95.5</td><td>86.8</td><td>86.8</td><td>81.4</td><td>88.8</td><td>84.8</td><td><u>94.0</u></td><td><u>92.5</u></td></tr>
+        <tr><td class="m">FLAIR</td><td class="d">30M</td><td>61.3</td><td>66.2</td><td>70.3</td><td>72.6</td><td>98.5</td><td>98.0</td><td><u>90.3</u></td><td><u>89.4</u></td><td>83.6</td><td>87.7</td><td>91.3</td><td>91.5</td></tr>
+        <tr class="ours"><td class="m">CAFT (ours)</td><td class="d">30M</td><td>69.7</td><td>72.4</td><td>80.4</td><td>82.0</td><td>99.5</td><td>99.0</td><td>95.5</td><td>94.8</td><td>93.6</td><td>95.4</td><td>97.6</td><td>97.4</td></tr>
+        <tr class="delta"><td class="m">vs. previous SOTA</td><td class="d"></td><td>+1.2</td><td>+4.8</td><td>+0.4</td><td>+2.0</td><td>+0.9</td><td>+0.4</td><td>+5.2</td><td>+5.4</td><td>+0.5</td><td>+2.4</td><td>+3.6</td><td>+4.9</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="pw-note" style="text-align:left;">Zero-shot long text-image retrieval, R@1 (I2T / T2I). Best in <strong>bold</strong>, second-best <u>underlined</u>; † uses bounding box annotations.</p>
+  </div>
+</section>
+
+<!-- ========== SCALES + SHORT/LONG ========== -->
+<section class="paper-section" style="background: #fafafa;">
+  <div class="container is-max-desktop">
+    <h2 class="section-title has-text-centered">CAFT Scales Well and Excels on Both Short and Long Text</h2>
+    <div class="ss-row">
+      <figure class="ss-tradeoff">
+        <img src="static/images/short_long_tradeoff.png" alt="Short-text (MSCOCO) versus long-text (Urban-1k) retrieval trade-off across methods; CAFT is in the upper right.">
+        <figcaption>Short vs. long retrieval</figcaption>
+      </figure>
+      <figure class="ss-scaling">
+        <img src="static/images/scaling.png" alt="Scaling behavior of CAFT versus FLAIR with 3M, 12M, 15M and 30M training pairs on five long-caption benchmarks.">
+        <figcaption>Scaling with training data (CAFT vs. FLAIR)</figcaption>
+      </figure>
+    </div>
   </div>
 </section>
 
