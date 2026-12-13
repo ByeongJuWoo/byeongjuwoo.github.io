@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeurIPS 2026 | Explored by Ben</title>
+  <meta name="description" content="NeurIPS 2026 papers explored by Ben: TL;DRs and links.">
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans:400,500,700|Noto+Sans:400,600" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <style>
+    :root {
+      --ink: #111827; --body: #374151; --muted: #6b7280; --line: #e5e7eb;
+      --bg: #ffffff; --bg2: #fafafa; --accent: #4f46e5; --accent-soft: #eef2ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: 'Noto Sans', system-ui, sans-serif; color: var(--body); background: var(--bg); line-height: 1.7; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 0 1.25rem; }
+
+    header.top { padding: 2.5rem 0 1.25rem; text-align: center; }
+    header.top .back { font-size: 0.9rem; color: var(--muted); }
+    header.top h1 { font-family: 'Google Sans', sans-serif; font-size: 2.1rem; line-height: 1.25; color: var(--ink); margin: 0.6rem 0 0.5rem; }
+    header.top p { margin: 0 auto; max-width: 38rem; color: var(--muted); }
+
+    .toolbar { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,0.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); padding: 0.75rem 0; }
+    .toolbar .wrap { display: flex; flex-direction: column; gap: 0.6rem; }
+    .tabs { display: flex; gap: 0.25rem; padding: 0.2rem; background: #f3f4f6; border-radius: 999px; align-self: center; }
+    .tab { border: none; background: none; font: inherit; font-family: 'Google Sans', sans-serif; font-weight: 500; font-size: 0.95rem; color: var(--muted); padding: 0.35rem 1.4rem; border-radius: 999px; cursor: pointer; }
+    .tab.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+
+    main { padding: 1.5rem 0 4rem; background: var(--bg2); min-height: 50vh; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 0.75rem; scroll-margin-top: 6rem; }
+    .card:target, .card[open] { border-color: #c7d2fe; }
+    .card:target { box-shadow: 0 0 0 3px var(--accent-soft); }
+    .card summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 1rem; padding: 1rem 1.4rem; }
+    .card summary::-webkit-details-marker { display: none; }
+    .card summary:hover h2 { color: var(--accent); }
+    .card .head { flex: 1; min-width: 0; }
+    .card h2 { font-family: 'Google Sans', sans-serif; font-size: 1.15rem; line-height: 1.35; color: var(--ink); margin: 0; }
+    .card h2 .no { color: var(--muted); font-weight: 400; margin-right: 0.4rem; }
+    .chev { flex: none; width: 0.6rem; height: 0.6rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform 0.2s; margin-right: 0.3rem; }
+    .card[open] .chev { transform: rotate(-135deg); }
+    .card .body { padding: 0 1.4rem 1.2rem; border-top: 1px solid var(--line); }
+    .authors { font-size: 0.88rem; color: var(--muted); margin-top: 0.15rem; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.9rem; }
+    .tag { font-size: 0.75rem; background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0.05rem 0.5rem; }
+    .pick { font-size: 0.75rem; background: #fef3c7; color: #92400e; border-radius: 4px; padding: 0.05rem 0.5rem; }
+    .fig { margin: 1rem 0 0; text-align: center; }
+    .fig img { max-width: 100%; max-height: 340px; width: auto; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    .label { font-family: 'Google Sans', sans-serif; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 1rem 0 0.15rem; }
+    .fig2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.1rem; margin-top: 1rem; align-items: center; }
+    .fig2 .shot { margin: 0; text-align: center; }
+    .fig2 .shot img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    .fig2 .shot figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; text-align: left; }
+    .eqs { display: grid; gap: 0.6rem; }
+    .eqbox { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.8rem 0.6rem; }
+    .eqbox .eq-t { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+    .eqbox .eq { overflow-x: auto; overflow-y: hidden; }
+    .eqbox .eq .katex-display { margin: 0.35rem 0 0.2rem; }
+    @media (max-width: 720px) { .fig2 { grid-template-columns: 1fr; } }
+    .tldr { font-size: 1.02rem; color: var(--ink); margin: 0; padding-left: 1.2rem; }
+    .tldr li { margin-bottom: 0.35rem; }
+    .take { margin: 0; padding-left: 1.2rem; }
+    .take li { margin-bottom: 0.25rem; }
+    .soon { color: var(--muted); font-style: italic; margin: 0.9rem 0 0; font-size: 0.9rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; align-items: center; }
+    .btn { display: inline-block; font-size: 0.82rem; font-weight: 600; color: #fff; background: #1f2937; border-radius: 999px; padding: 0.25rem 0.85rem; }
+    .btn:hover { background: #000; text-decoration: none; }
+    .copy { margin-left: auto; border: none; background: none; color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer; }
+    .copy:hover { color: var(--accent); }
+
+    footer { border-top: 1px solid var(--line); text-align: center; font-size: 0.82rem; color: var(--muted); padding: 1.5rem 0; }
+
+    @media (max-width: 640px) {
+      header.top h1 { font-size: 1.6rem; }
+      .card summary { padding: 0.9rem 1rem; }
+      .card .body { padding: 0 1rem 1rem; }
+      .card h2 { font-size: 1.05rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="back" href="https://byeongju.me">← byeongju.me</a>
+    <h1>NeurIPS 2026</h1>
+    <p>Explored by Ben</p>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="wrap">
+    <div class="tabs" id="tabs"><button class="tab" data-tab="share" type="button">Share</button><button class="tab" data-tab="personal" type="button">Personal</button></div>
+  </div>
+</div>
+
+<main>
+  <div class="wrap">
+    <div id="list"></div>
+  </div>
+</main>
+
+
+
+<script>
+/* =====================================================================
+   EDIT HERE. One object per paper; everything except `title` is optional.
+   Empty fields are simply hidden on the page.
+
+   id       url-safe slug, used for deep links (neurips2026/#vigor)
+   tabs     ["share"], ["personal"], or both: which tab(s) the paper is shown in
+   img      optional representative figure, path under this folder (e.g. "img/vigor.jpg")
+   title    paper title
+   authors  "A, B, C" (optional)
+   tags     short topic labels, shown inside the expanded card
+   pick     true to show a "Top pick" badge
+   tldr     one or two sentences
+   take     array of bullets: why it stuck with you, caveats, how it relates to your work
+   links    { paper, openreview, project, code, poster, slides, other: [{label, url}] }
+   ===================================================================== */
+const PAPERS = [
+  {
+    "id": "vigor",
+    "tabs": [
+      "personal"
+    ],
+    "title": "VIGOR: Benchmarking Visual Rationale Correctness in Multimodal Large Language Models",
+    "authors": "Yanlin Chen, Tang Li, Xi Peng",
+    "tags": [
+      "Grounding"
+    ],
+    "img": "img/vigor.jpg",
+    "pick": false,
+    "tldr": [
+        "Benchmarks whether MLLMs actually look at what they say: the visual rationale behind a model's answer should be correct, not just the answer.",
+        "Compares each concept in a model's output against pixel-level ground-truth rationales, from low-level properties to parts and relations.",
+        "Finds that current MLLMs show limited visual rationale correctness, even when their answers look right."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2611.13150",
+      "openreview": "https://openreview.net/forum?id=xlHEXHYvlZ",
+      "code": "https://github.com/deep-real/VIGOR"
+    }
+  },
+  {
+    "id": "tiny-but-trusted",
+    "tabs": [
+      "personal"
+    ],
+    "title": "Tiny but Trusted: Efficient Vision-Language Reasoning for Time-Series Anomaly Detection",
+    "authors": "Xiaona Zhou, Muntasir Wahed, Tianjiao Yu, Constantin Brif, Ismini Lourentzou",
+    "tags": [
+      "Grounding"
+    ],
+    "img": "img/tiny-but-trusted.jpg",
+    "pick": false,
+    "tldr": [
+        "Targets time-series anomaly detection with a vision-language model that localizes anomalous regions and explains them in language.",
+        "Introduces VisAnomBench, a new benchmark, and VisAnomReasoner, a compact, parameter-efficient VLM fine-tuned on it.",
+        "Beats all baselines by at least 21.2 points in precision and 23.9 in F1."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2605.30344",
+      "openreview": "https://openreview.net/forum?id=aTNDeUCpWg",
+      "project": "https://plan-lab.github.io/projects/VisAnom"
+    }
+  },
+  {
+    "id": "textregion",
+    "tabs": [
+      "personal"
+    ],
+    "title": "TextRegion: Text-Aligned Region Tokens from Frozen Image-Text Models",
+    "authors": "Yao Xiao, Qiqian Fu, Heyi Tao, Yuqun Wu, Zhen Zhu, Derek Hoiem",
+    "tags": [
+      "Grounding"
+    ],
+    "img": "img/textregion.jpg",
+    "pick": false,
+    "tldr": [
+        "Builds text-aligned region tokens from a frozen image-text model, with no additional training.",
+        "Combines the frozen model's patch features with SAM2 masks to get one token per region that stays aligned with text.",
+        "Supports open-vocabulary segmentation, referring expression comprehension, and grounding, and works with many image-text backbones."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2505.23769",
+      "openreview": "https://openreview.net/forum?id=KZLmkL62M4",
+      "code": "https://github.com/avaxiao/TextRegion"
+    }
+  },
+  {
+    "id": "seese3",
+    "tabs": [
+      "share",
+      "personal"
+    ],
+    "title": "SeeSE3: Emergence of 3D Space in Vision Features",
+    "authors": "Caroline Chen, Sayna Ebrahimi, Fedor Kitashov, Ming-Hsuan Yang, Leonidas Guibas, Viorica Pătrăucean, Maks Ovsjanikov",
+    "tags": [
+      "Representation"
+    ],
+    "img": "img/seese3.jpg",
+    "fig2": {
+        "img": "img/seese3_retrieval.jpg",
+        "eqs": [
+            {
+                "title": "Poincaré adapter",
+                "tex": "\\Delta P \\approx W\\big(\\varphi_\\theta(z_{t+s})-\\varphi_\\theta(z_t)\\big)"
+            },
+            {
+                "title": "Retrieval",
+                "tex": "\\hat g_{t+s}=g_t+W^{\\dagger}\\,\\Delta P,\\qquad k^\\star=\\arg\\min_{k}\\ \\big\\|\\,g_k-\\hat g_{t+s}\\big\\|_2"
+            }
+        ]
+    },
+    "tldr": [
+        "Investigates whether SSL visual features (e.g., DINOv2) encode 3D spatial structure without 3D supervision or active interaction with the world.",
+        "Probes relative camera motion (SE(3)) using frozen encoders and a lightweight MLP + linear readout (Poincaré adapter).",
+        "Demonstrates emergent 3D geometry, enabling latent-space navigation via vector arithmetic and nearest-neighbor retrieval."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2607.14228",
+      "openreview": "https://openreview.net/forum?id=iW8SfqJzsb",
+      "code": "https://github.com/google-deepmind/seese3"
+    }
+  },
+  {
+    "id": "tune-up",
+    "tabs": [
+      "personal"
+    ],
+    "title": "Tune-Up Open-Weight CLIP: Optimization Framework for Self-Supervised Fine-tuning of CLIP",
+    "authors": "Anant Mehta, Xingyu Chen, Xiyuan Wei, Tianbao Yang",
+    "tags": [
+      "Training",
+      "Representation"
+    ],
+    "img": "img/tune-up.jpg",
+    "pick": false,
+    "tldr": [
+        "Studies why naively fine-tuning an open-weight CLIP usually hurts performance.",
+        "Proposes TuneCLIP: a warm-up stage that recovers optimizer statistics, plus a contrastive loss that softens the penalty on false negatives.",
+        "Improves SigLIP (ViT-B/16) by up to 2.5% on ImageNet and OOD benchmarks."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2601.09859",
+      "openreview": "https://openreview.net/forum?id=F6LR7aEwxS",
+      "code": "https://github.com/Optimization-AI/TuneCLIP"
+    }
+  },
+  {
+    "id": "cross-modal-hierarchy",
+    "tabs": [
+      "personal"
+    ],
+    "title": "Provable Cross-Modal Transfer of Hierarchical Concept Structure in CLIP Embeddings",
+    "authors": "Nghia Nguyen, Tianjiao Ding, Lachlan Ewen MacDonald, René Vidal",
+    "tags": [
+      "Representation"
+    ],
+    "img": "img/cross-modal-hierarchy.jpg",
+    "pick": false,
+    "tldr": [
+        "Explains theoretically why CLIP embeddings become hierarchical even though the contrastive objective is not.",
+        "Shows that image embeddings already carry the hierarchical concept structure.",
+        "Proves that contrastive training transfers this structure to text embeddings, because image-text pairs co-occur hierarchically."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2611.17671",
+      "openreview": "https://openreview.net/forum?id=IFmLNK0lpW"
+    }
+  },
+  {
+    "id": "udt",
+    "tabs": [
+      "share",
+      "personal"
+    ],
+    "title": "UDT: Reconciling U-Nets and Diffusion Transformers with Data-Adaptive Token Reduction",
+    "authors": "Junno Yun, Yaşar Utku Alçalar, Mehmet Akçakaya",
+    "tags": [
+      "Generation"
+    ],
+    "img": "img/udt.jpg",
+    "pick": false,
+    "tldr": [
+        "Reconciles U-Nets and Diffusion Transformers: a U-Net-style DiT that downsamples and upsamples tokens while keeping the token dimension.",
+        "Uses data-adaptive token merging and unmerging instead of fixed pooling.",
+        "Reaches FID 1.35 on ImageNet 256 with CFG, and beats SiT's 7.9 FID (1400 epochs) within 40 epochs."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2608.01298",
+      "openreview": "https://openreview.net/forum?id=5aiycPi3Qu",
+      "code": "https://github.com/JN-Yun/UDT"
+    }
+  },
+  {
+    "id": "fura",
+    "tabs": [
+      "personal"
+    ],
+    "title": "FuRA: Full-Rank Parameter-Efficient Fine-Tuning with Spectral Preconditioning",
+    "authors": "Yequan Zhao, Ruijie Zhang, Liyan Tan, Niall Moran, Tong Qin, Zheng Zhang",
+    "tags": [
+      "Training"
+    ],
+    "img": "img/fura.jpg",
+    "pick": false,
+    "tldr": [
+        "Proposes a full-rank parameter-efficient fine-tuning method, in contrast to low-rank updates like LoRA.",
+        "Reparameterizes each weight through its full-rank SVD and freezes one singular basis, so updates stay in the pretrained column space (spectral preconditioning).",
+        "Outperforms full fine-tuning (+1.37 on LLaMA-3-8B commonsense reasoning) at LoRA-like cost."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2605.22869",
+      "openreview": "https://openreview.net/forum?id=zf1vYk0XnQ",
+      "code": "https://github.com/yequanzhao/FuRA"
+    }
+  },
+  {
+    "id": "refinetok",
+    "tabs": [
+      "share",
+      "personal"
+    ],
+    "title": "RefineTok: Scale-Wise Tokenization for Progressive Visual Refinement",
+    "authors": "Yitian Zhang, Long Mai, Yizhou Wang, Yun Fu",
+    "tags": [
+      "Generation"
+    ],
+    "pick": false,
+    "tldr": [
+        "Rethinks scale-wise tokenizers, which decode each scale directly from its prefix and redundantly re-encode global structure.",
+        "Makes decoding itself progressive: a visual state is carried across scales, and each latent prefix refines it into the next scale.",
+        "Gives compact, structured latents for both reconstruction and class-conditional ImageNet generation."
+    ],
+    "take": [],
+    "links": {
+      "openreview": "https://openreview.net/forum?id=Lqj3ggQn8V"
+    }
+  },
+  {
+    "id": "rats",
+    "tabs": [
+      "personal"
+    ],
+    "title": "RATS! Patches Talk Through Registers: Emergent Parts in Register Attention Transformers",
+    "authors": "Timing Yang, Predrag Neskovic, Jansen Seheult, Wenchao Han, Anand Bhattad, Alan Yuille, Feng Wang",
+    "tags": [
+      "Representation"
+    ],
+    "img": "img/rats.jpg",
+    "pick": false,
+    "tldr": [
+        "Splits the ViT CLS token into register tokens that are partitioned across attention heads.",
+        "Needs no part labels or auxiliary losses: each register specializes into an object part on its own.",
+        "Beats baselines by +12 mIoU on average across five segmentation benchmarks."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2606.14701",
+      "openreview": "https://openreview.net/forum?id=Ylj622Nr12"
+    }
+  },
+  {
+    "id": "bidirectional-concept",
+    "tabs": [
+      "share",
+      "personal"
+    ],
+    "title": "Vision-Language Grounding as Bidirectional Concept Correspondence",
+    "authors": "Jieyu Zhang, Ziqi Gao, Luke Zettlemoyer, Ranjay Krishna",
+    "tags": [
+      "Grounding"
+    ],
+    "img": "img/bidirectional-concept.jpg",
+    "pick": false,
+    "tldr": [
+        "Reframes grounding as recovering bidirectional correspondences between visually referential text spans and image segments.",
+        "The model is not told which phrases to ground; it has to find them (ConCor-1).",
+        "Improves correspondence F1 by 48% on long captions and 29% on zero-shot LVIS."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2608.07886",
+      "openreview": "https://openreview.net/forum?id=1fodx1B629",
+      "other": [
+        {
+          "label": "Model",
+          "url": "https://huggingface.co/UWGZQ/ConCor-1"
+        }
+      ]
+    }
+  },
+  {
+    "id": "representation-frechet-loss",
+    "tabs": [
+      "personal"
+    ],
+    "title": "Representation Fréchet Loss for Visual Generation",
+    "authors": "Jiawei Yang, Zhengyang Geng, Xuan Ju, Yonglong Tian, Yue Wang",
+    "tags": [
+      "Generation"
+    ],
+    "img": "img/representation-frechet-loss.jpg",
+    "pick": false,
+    "tldr": [
+        "Shows that Fréchet Distance can be optimized directly as a training loss in representation space.",
+        "Decouples the population size from the batch size, which makes this practical.",
+        "Post-training reaches 0.72 FID on ImageNet 256 with a one-step generator, and turns multi-step generators into one-step ones without distillation."
+    ],
+    "take": [],
+    "links": {
+      "paper": "https://arxiv.org/abs/2604.28190",
+      "openreview": "https://openreview.net/forum?id=9OK87o8Wkf"
+    }
+  }
+];
+/* ===================================================================== */
+
+const LINK_LABELS = [["paper","Paper"],["openreview","OpenReview"],["project","Project"],["code","Code"],["poster","Poster"],["slides","Slides"]];
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let activeTab = 'share';
+const tabsOf = (p) => p.tabs || ['personal'];
+const inTab = () => PAPERS.filter(p => tabsOf(p).includes(activeTab));
+
+function cardHTML(p, i) {
+  const links = [];
+  for (const [k, label] of LINK_LABELS) if (p.links && p.links[k]) links.push([label, p.links[k]]);
+  for (const o of (p.links && p.links.other) || []) links.push([o.label, o.url]);
+  const hasNotes = p.tldr || (p.take && p.take.length);
+  return `
+  <details class="card" id="${esc(p.id)}">
+    <summary>
+      <div class="head">
+        <h2><span class="no">${String(i + 1).padStart(2, '0')}</span>${esc(p.title)}</h2>
+        ${p.authors ? `<div class="authors">${esc(p.authors)}</div>` : ''}
+      </div>
+      <span class="chev" aria-hidden="true"></span>
+    </summary>
+    <div class="body">
+      <div class="tags">${p.pick ? '<span class="pick">★ Top pick</span>' : ''}${(p.tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+      ${p.img ? `<figure class="fig"><img src="${esc(p.img)}" alt="Figure from ${esc(p.title)}" loading="lazy"></figure>` : ''}
+      ${p.fig2 ? `<div class="fig2">
+        <figure class="shot"><img src="${esc(p.fig2.img)}" alt="Latent navigation result" loading="lazy"></figure>
+        <div class="eqs">${p.fig2.eqs.map(e => `<div class="eqbox"><div class="eq-t">${esc(e.title)}</div><div class="eq" data-tex="${esc(e.tex)}"><code>${esc(e.tex)}</code></div></div>`).join('')}</div>
+      </div>` : ''}
+      ${p.tldr ? `<div class="label">TL;DR</div><ul class="tldr">${[].concat(p.tldr).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${p.take && p.take.length ? `<div class="label">My take</div><ul class="take">${p.take.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${hasNotes ? '' : '<p class="soon">Notes coming soon.</p>'}
+      <div class="links">
+        ${links.map(([l, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}
+        <button class="copy" data-id="${esc(p.id)}" type="button">Copy link</button>
+      </div>
+    </div>
+  </details>`;
+}
+
+function render() {
+  $('#list').innerHTML = inTab().map((p, i) => cardHTML(p, i)).join('');
+  typeset();
+}
+
+function typeset() {
+  if (!window.katex) return;
+  document.querySelectorAll('.eq[data-tex]').forEach(el => {
+    katex.render(el.dataset.tex, el, { displayMode: true, throwOnError: false });
+    el.removeAttribute('data-tex');
+  });
+}
+window.addEventListener('load', typeset);
+
+function setTab(t) {
+  activeTab = t;
+  document.querySelectorAll('.tab').forEach(b => {
+    b.classList.toggle('on', b.dataset.tab === t);
+    b.textContent = b.dataset.tab[0].toUpperCase() + b.dataset.tab.slice(1) + ' · ' + PAPERS.filter(p => tabsOf(p).includes(b.dataset.tab)).length;
+  });
+  render();
+}
+$('#tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  setTab(b.dataset.tab); history.replaceState(null, '', location.pathname);
+});
+$('#list').addEventListener('click', (e) => {
+  const b = e.target.closest('.copy'); if (!b) return;
+  const url = location.origin + location.pathname + '#' + b.dataset.id;
+  navigator.clipboard.writeText(url).then(() => { b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy link', 1500); });
+});
+
+const hash = location.hash.slice(1);
+const target = PAPERS.find(p => p.id === hash);
+setTab(target && !tabsOf(target).includes('share') ? 'personal' : (hash === 'personal' ? 'personal' : 'share'));
+if (target) { const el = document.getElementById(hash); if (el) { el.open = true; el.scrollIntoView(); } }
+</script>
+</body>
+</html>
