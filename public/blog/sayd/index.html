@@ -3,257 +3,159 @@
 <main><article><div class="toolbar"><div class="meta"><time datetime="2026-12-15">2026-12-15</time><span class="tag">Paper Review</span></div><div class="language-switch" role="group" aria-label="Article language"><button type="button" data-language="ko" aria-pressed="false" aria-label="한국어">KR</button><button type="button" data-language="en" aria-pressed="true" aria-label="English">EN</button></div></div><h1>SAYD: Segment Anything In-Context via Visual Demonstrations</h1>
 
 <section data-content-language="en" lang="en">
-<div class="table-wrap"><table><caption>How the target is specified</caption>
-<tr><th>Model</th><th>Prompt</th><th>What transfers?</th></tr>
-<tr><td>SAM 2</td><td>Click on a frame</td><td>One identity across time</td></tr>
-<tr><td>SAM 3 PCS</td><td>Text or example box</td><td>A concept across instances</td></tr>
-<tr><td>SAYD</td><td>Reference images + masks</td><td>Class definitions across images</td></tr>
-</table></div>
-<h2>1. Which pixels count as the target?</h2>
+<h2>1. Motivation</h2>
+<p>Some segmentation tasks depend on visual distinctions that a class name leaves ambiguous. In a bird image, a label may refer to the entire animal, an anatomical part or a group of parts. A reference mask specifies the intended granularity directly.</p>
+<p>SAYD addresses <strong>in-context segmentation</strong>. A set of labeled reference images defines a new task at inference time. The model must transfer those labels to a query image and reject regions that the examples do not cover.</p>
+<p>Conditioning mask generation on every reference can increase computation and favor broad semantic matches over precise contours. SAYD separates region proposal from classification so multiple classes can share the same candidate masks.</p>
 <figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1428" height="606" loading="lazy" alt="The same bird, labeled as a whole or split into parts by changing the demonstrations."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=22">Wang et al. · Fig. 9</a> · The same bird, labeled as a whole or split into parts by changing the demonstrations.</figcaption></figure>
-<ul>
-<li>A mask around the entire bird teaches one category. Separate colors for its head, wing and body define a finer task. The query image stays fixed.</li>
-<li>In-context segmentation (ICS) uses labeled examples at inference. The model receives a set of image–mask pairs and a new image. It predicts regions in the new image without updating weights.</li>
-<li>The central design choice is where examples enter the computation. SAYD proposes regions from the query alone. Examples determine which proposals receive each label.</li>
-</ul>
-<figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name.</figcaption></figure>
-<h2>2. From reference masks to class prototypes</h2>
+<h2>2. Architecture</h2>
+<p>The model processes the reference images and the query along two paths. The references define the classes, while the query supplies a set of candidate regions. The two paths meet when SAYD assigns class scores to those regions.</p>
 <figure><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="1428" height="324" loading="lazy" alt="Trace the two paths to their first meeting at the classification scores. The alternatives on the right condition the decoder earlier."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=4">Wang et al. · Fig. 4</a> · Trace the two paths to their first meeting at the classification scores. The alternatives on the right condition the decoder earlier.</figcaption></figure>
-<ul>
-<li>A shared DINOv3 ViT-L encodes each image. For each demonstrated class, pool features inside its labeled regions and L2-normalize the resulting vector. Stack K vectors into P of shape K × 256.</li>
-<li>Five demonstrations can describe just two classes. A hundred marked nuclei of the same type still contribute to one prototype. The pooling step discards the individual locations of those nuclei.</li>
-<li>For the query, the decoder reads features at stride 16. A convolutional path upsamples the visual features for dense mask prediction. These two paths serve different resolutions.</li>
-</ul>
-<h2>3. One decoder, two outputs</h2>
-<ul>
-<li>Each of four blocks lets 200 learned queries attend to the query image, exchange information through self-attention and update through an MLP. Each block uses eight heads and width 256.</li>
-<li>Two MLPs turn each output into a mask vector and a classification vector. Both are normalized. Flatten the upsampled feature map E to read the products below.</li>
-</ul>
+<p>A shared DINOv3 ViT-L encodes each image. For each demonstrated class, pool features inside its labeled regions and L2-normalize the resulting vector. Stack K vectors into P of shape K × 256.</p>
+<p>Five demonstrations can describe just two classes. A hundred marked nuclei of the same type still contribute to one prototype. The pooling step discards the individual locations of those nuclei.</p>
+<p>For the query, the decoder reads features at stride 16. A convolutional path upsamples the visual features for dense mask prediction. These two paths serve different resolutions.</p>
+<p>Each of four blocks lets 200 learned queries attend to the query image, exchange information through self-attention and update through an MLP. Each block uses eight heads and width 256.</p>
+<p>Two MLPs turn each output into a mask vector and a classification vector. Both are normalized. Flatten the upsampled feature map E to read the products below.</p>
 <div class="table-wrap"><table><caption>§4.1 · Example with three classes</caption>
 <tr><th>Product</th><th>Shape</th><th>Meaning</th></tr>
 <tr><td>E × Qmapᵀ</td><td>(h·w) × 200</td><td>One score per pixel per candidate</td></tr>
 <tr><td>Qcls × Pᵀ</td><td>200 × 3</td><td>Similarity to each prototype</td></tr>
 <tr><td>τS + β</td><td>200 × 3</td><td>Calibrated logits</td></tr>
 </table></div>
-<ul>
-<li>Adding a fourth class adds one column to the score matrix. Reusing the same query features and mask vectors preserves the candidate shapes. Which masks survive classification can still change.</li>
-</ul>
-<h2>4. When none of the examples match</h2>
-<figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="Black regions include background and classes missing from the demonstrations."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · Black regions include background and classes missing from the demonstrations.</figcaption></figure>
-<ul>
-<li>The paper calls a class present only in the query one of the <em>ignota</em>. A zebra can be unknown in one episode and a target in the next, depending on the demos.</li>
-<li>With two prototypes, a known class has a target such as [1, 0]. An unmatched class receives [0, 0]. Independent binary losses allow both scores to fall without forcing unrelated objects into a shared positive class.</li>
-<li>Inference rejects the mask if its largest calibrated logit is below zero. Otherwise the highest score wins. For example, [−0.2, −1.1] is rejected even though the first entry ranks higher.</li>
-</ul>
-<h2>5. What the model learns before inference</h2>
+<p>Adding a fourth class adds one column to the score matrix. Reusing the same query features and mask vectors preserves the candidate shapes. Which masks survive classification can still change.</p>
+<p>This explains the bird example above. The decoder can propose the whole bird and several overlapping parts in the same pass. A different set of reference masks changes which proposals receive high scores. The ability to switch granularity therefore depends on the candidate set already containing the relevant parts.</p>
+<h2>3. Training</h2>
+<p>The authors repurpose 0.91M images and 11.46M masks from 12 public datasets. Each training episode draws five demonstrations and one query from the same dataset to keep label meanings consistent.</p>
+<p>Random sampling leaves some query classes uncovered. Hungarian matching pairs predicted masks with annotations. The loss combines 20 × classification BCE, 2 × mask focal loss and Dice loss.</p>
+<p>Training uses 512 × 512 images, 128 episodes per batch and 550K AdamW steps. The encoder is fine-tuned during this training. Deployment on a new task uses fixed weights.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="Training domains and held-out tasks share the same image–mask interface."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · Training domains and held-out tasks share the same image–mask interface.</figcaption></figure>
-<ul>
-<li>The authors repurpose 0.91M images and 11.46M masks from 12 public datasets. Each training episode draws five demonstrations and one query from the same dataset to keep label meanings consistent.</li>
-<li>Random sampling leaves some query classes uncovered. Hungarian matching pairs predicted masks with annotations. The loss combines 20 × classification BCE, 2 × mask focal loss and Dice loss.</li>
-<li>Training uses 512 × 512 images, 128 episodes per batch and 550K AdamW steps. The encoder is fine-tuned during this training. Deployment on a new task uses fixed weights.</li>
-</ul>
-<h2>6. Where do visual examples help?</h2>
-<ul>
-<li>Across 24 held-out datasets, the main protocol samples about ten labeled images covering all classes per dataset. All queries share that set. Results average three independently sampled sets.</li>
-<li>SAM 3 receives text in the main comparison. For SAM 3-V, the authors place reference and query images together and draw exemplar boxes on the reference portion. SAYD receives separate labeled masks. Prompt information differs across rows.</li>
-</ul>
-<div class="table-wrap"><table><caption>Table 1 · Semantic segmentation, mIoU</caption>
-<tr><th>Method</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
-<tr><td>SAM 3</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
-<tr><td>SAM 3-V</td><td>4.81</td><td>3.47</td><td>10.37</td><td>1.89</td></tr>
-<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
-</table></div>
-<ul>
-<li>Text leads on GTA and DRAM. On Cell, visual demonstrations give SAYD a 22.43-point lead over the text baseline. The absolute score still leaves most of the overlap gap unresolved.</li>
-</ul>
-<div class="table-wrap"><table><caption>Table 2 · Instance AP and panoptic PQ</caption>
-<tr><th>Model</th><th>Fashionpedia AP</th><th>iSAID AP</th><th>PASTIS PQ</th><th>Hypersim PQ</th></tr>
-<tr><td>SAM 3</td><td>34.93</td><td>11.56</td><td>13.61</td><td>43.25</td></tr>
-<tr><td>SAYD</td><td>27.60</td><td>15.44</td><td>19.52</td><td>53.30</td></tr>
-</table></div>
-<ul>
-<li>Fashionpedia favors SAM 3 by 7.33 AP. Hypersim favors SAYD by 10.05 PQ. Compare within columns because AP and PQ measure different outcomes.</li>
-</ul>
-<h2>7. Why keep prompts out of mask generation?</h2>
-<div class="table-wrap"><table><caption>Table 4 · Hypersim, four decoder blocks</caption>
-<tr><th>Decoder input</th><th>FLOPs</th><th>RQ</th><th>SQ</th><th>Boundary SQ</th></tr>
-<tr><td>Query only</td><td>2.20G</td><td>61.08</td><td>81.66</td><td>76.05</td></tr>
-<tr><td>With prompt maps</td><td>25.25G</td><td>59.42</td><td>64.91</td><td>57.94</td></tr>
-<tr><td>With prototypes</td><td>2.31G</td><td>60.17</td><td>70.62</td><td>62.58</td></tr>
-</table></div>
-<ul>
-<li>Relative to prototype conditioning, removing the prompt changes recognition quality by 0.91 points and boundary quality by 13.47. The main difference appears at the edges of matched regions.</li>
-<li>The authors suggest early conditioning favors broad semantic agreement over precise contours. The ablation measures the effect of changing the decoder. It cannot identify the exact internal cause.</li>
-<li>Table 3 reports 310.7M parameters, 1.6 GB peak memory and 0.3 TFLOPs for one query and one prompt. The 2.20 GFLOPs above cover only the decoder.</li>
-</ul>
-<h2>8. What the decoder can miss</h2>
-<figure><a href="figures/fig12.png" target="_blank" rel="noopener"><img src="figures/fig12.png" width="1428" height="312" loading="lazy" alt="Irregular regions can be missing from the best available proposals."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 12</a> · Irregular regions can be missing from the best available proposals.</figcaption></figure>
-<ul>
-<li>On MetalDAM, irregular material regions can defeat the proposal stage. A more accurate label cannot recover pixels missing from every candidate.</li>
-<li>A single prototype also compresses diverse appearances. A useful follow-up would compare one mean vector against several prototypes per class while holding the candidate masks fixed.</li>
-</ul>
-<hr>
-<h2 class="questions" lang="en">My Questions</h2>
-<details><summary>If the prompts change, can a whole bird turn into separate parts?</summary>
-<div class="table-wrap"><table><caption>Illustrative candidate set</caption>
-<tr><th>Candidate</th><th>Whole-bird demo</th><th>Part demos</th></tr>
-<tr><td>Body and head</td><td>Bird</td><td>Reject</td></tr>
-<tr><td>Head</td><td>Reject</td><td>Head</td></tr>
-<tr><td>Wing</td><td>Reject</td><td>Wing</td></tr>
-</table></div>
-<ul>
-<li>The decoder can propose overlapping objects and parts. A new prototype changes which candidates match. If no proposal covers the wing, an extra wing example alone cannot create that contour.</li>
-</ul></details>
-<details><summary>Would frozen DINOv3 features and cosine similarity suffice?</summary>
-<div class="table-wrap"><table><caption>Table 5 · DINOv3, 100K steps</caption>
-<tr><th>Encoder</th><th>DRAM</th><th>TigD</th></tr>
-<tr><td>Frozen</td><td>1.83</td><td>0.46</td></tr>
-<tr><td>Fine-tuned</td><td>59.20</td><td>12.69</td></tr>
-</table></div>
-<ul>
-<li>Freezing the encoder hurts both datasets under this training recipe. These 100K-step ablations use different training budgets from the 550K-step benchmark. They isolate encoder adaptation within SAYD.</li>
-</ul></details>
-<details><summary>Why learn a bias if the nearest class stays the same?</summary>
+<h3>Classes missing from the demonstrations</h3>
+<p>The authors use <em>ignota</em> for classes that appear in the query but have no labeled example in the reference set. A zebra can be unknown in one episode and a target in the next, depending on the demos.</p>
+<p>With two prototypes, a known class has a target such as [1, 0]. An unmatched class receives [0, 0]. Independent binary losses allow both scores to fall without forcing unrelated objects into a shared positive class.</p>
+<p>Inference rejects the mask if its largest calibrated logit is below zero. Otherwise the highest score wins. For example, [−0.2, −1.1] is rejected even though the first entry ranks higher.</p>
+<figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="Black regions include background and classes missing from the demonstrations."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · Black regions include background and classes missing from the demonstrations.</figcaption></figure>
+<p>A shared bias leaves the order of the classes intact but moves the threshold for accepting any class. This matters because the nearest prototype can still be a poor match. The authors learn both the scale and the bias during training.</p>
 <div class="table-wrap"><table><caption>Tables 6–8 · 100K steps</caption>
 <tr><th>BCE setup</th><th>DRAM</th><th>Ant</th><th>Gala</th></tr>
 <tr><td>No learned bias</td><td>10.79</td><td>5.27</td><td>4.37</td></tr>
 <tr><td>Ignore ignota</td><td>54.25</td><td>27.60</td><td>3.24</td></tr>
 <tr><td>Full model</td><td>59.20</td><td>31.76</td><td>10.54</td></tr>
 </table></div>
-<ul>
-<li>A shared bias preserves the ranking but shifts the rejection boundary. For positive τ, acceptance requires max(S) ≥ −β/τ. Table 8 also reports 37.59 on DRAM when cross-entropy uses a separate unknown class.</li>
-</ul></details>
-<details><summary>Can SAYD discover a new cell type across unlabeled images?</summary>
-<ul>
-<li>Rejection tells us that a mask fits none of the supplied prototypes. Two rejected nuclei might belong to different classes. SAYD does not assign them a shared new identity.</li>
-<li>A diagnostic for cell images would first measure the best IoU among all proposals for each labeled nucleus. If that score is high but the final detection is wrong, inspect prototype matching and rejection. Low best IoU points to candidate generation.</li>
-</ul></details>
+<h2>4. Experiments</h2>
+<p>Across 24 held-out datasets, the main protocol samples about ten labeled images covering all classes per dataset. All queries share that set. Results average three independently sampled sets.</p>
+<p>SAM 3 receives text in the main comparison. For SAM 3-V, the authors place reference and query images together and draw exemplar boxes on the reference portion. SAYD receives separate labeled masks. Prompt information differs across rows.</p>
+<figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name.</figcaption></figure>
+<div class="table-wrap"><table><caption>Table 1 · Semantic segmentation, mIoU</caption>
+<tr><th>Method</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
+<tr><td>SAM 3</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
+<tr><td>SAM 3-V</td><td>4.81</td><td>3.47</td><td>10.37</td><td>1.89</td></tr>
+<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
+</table></div>
+<p>Visual examples are particularly useful when the class name gives little information about the expected shape. The comparison also changes the type of supervision provided at inference, so it cannot isolate architecture alone.</p>
+<div class="table-wrap"><table><caption>Table 2 · Instance AP and panoptic PQ</caption>
+<tr><th>Model</th><th>Fashionpedia AP</th><th>iSAID AP</th><th>PASTIS PQ</th><th>Hypersim PQ</th></tr>
+<tr><td>SAM 3</td><td>34.93</td><td>11.56</td><td>13.61</td><td>43.25</td></tr>
+<tr><td>SAYD</td><td>27.60</td><td>15.44</td><td>19.52</td><td>53.30</td></tr>
+</table></div>
+<h3>The effect of encoder training and decoder design</h3>
+<p>At inference time SAYD can learn the task from examples with fixed weights. That ability depends on adapting the image encoder during training. Freezing DINOv3 throughout training sharply reduces accuracy in the shorter ablation runs.</p>
+<div class="table-wrap"><table><caption>Table 5 · DINOv3, 100K steps</caption>
+<tr><th>Encoder</th><th>DRAM</th><th>TigD</th></tr>
+<tr><td>Frozen</td><td>1.83</td><td>0.46</td></tr>
+<tr><td>Fine-tuned</td><td>59.20</td><td>12.69</td></tr>
+</table></div>
+<p>A second ablation keeps the encoder fixed across variants and changes where the prompts enter the decoder. One variant reads the full reference feature maps, another reads class prototypes, and SAYD reserves both for classification.</p>
+<div class="table-wrap"><table><caption>Table 4 · Hypersim, four decoder blocks</caption>
+<tr><th>Decoder input</th><th>FLOPs</th><th>RQ</th><th>SQ</th><th>Boundary SQ</th></tr>
+<tr><td>Query only</td><td>2.20G</td><td>61.08</td><td>81.66</td><td>76.05</td></tr>
+<tr><td>With prompt maps</td><td>25.25G</td><td>59.42</td><td>64.91</td><td>57.94</td></tr>
+<tr><td>With prototypes</td><td>2.31G</td><td>60.17</td><td>70.62</td><td>62.58</td></tr>
+</table></div>
+<p>The largest gap appears in boundary quality. The authors attribute it to the decoder learning contours independently of the requested class. This experiment changes the conditioning path, so the underlying mechanism remains a hypothesis.</p>
+<h2>5. Limitations</h2>
+<figure><a href="figures/fig12.png" target="_blank" rel="noopener"><img src="figures/fig12.png" width="1428" height="312" loading="lazy" alt="Irregular regions can be missing from the best available proposals."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 12</a> · Irregular regions can be missing from the best available proposals.</figcaption></figure>
+<p>On MetalDAM, irregular material regions can defeat the proposal stage. A more accurate label cannot recover pixels missing from every candidate.</p>
+<p>A single prototype also compresses diverse appearances. A useful follow-up would compare one mean vector against several prototypes per class while holding the candidate masks fixed.</p>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>Could two images teach each other which regions to segment without labeled demonstrations?</summary><p>SAYD needs a labeled reference to construct each prototype. Swapping query and reference still requires masks on the new reference. A bidirectional approach would need to infer correspondences from both sets of proposals and learn when no shared region exists.</p><p>One experiment would match proposals in both directions, keep mutual matches and test whether the same regions remain paired under new crops. A shared background can also pass this test, so evaluation should include unrelated pairs and pairs with different backgrounds. This is a research direction beyond the paper’s experiments.</p></details>
 </section>
 <section data-content-language="ko" lang="ko" hidden>
-<div class="table-wrap"><table><caption>분할할 대상을 지정하는 방식</caption>
-<tr><th>모델</th><th>프롬프트</th><th>전달되는 정보</th></tr>
-<tr><td>SAM 2</td><td>한 프레임의 클릭</td><td>시간에 따른 동일 객체</td></tr>
-<tr><td>SAM 3 PCS</td><td>텍스트 또는 예시 박스</td><td>여러 객체에 공통인 개념</td></tr>
-<tr><td>SAYD</td><td>참조 이미지와 마스크</td><td>이미지 간 클래스 기준</td></tr>
-</table></div>
-<h2>1. 어느 픽셀까지 같은 대상으로 볼까?</h2>
+<h2>1. 연구 배경과 목적</h2>
+<p>분할 기준을 클래스 이름만으로 전달하기 어려운 경우가 있다. 새 사진에서 필요한 영역은 개체 전체일 수도 있고 특정 부위나 여러 부위의 조합일 수도 있다. 참조 마스크는 원하는 분할 단위를 직접 보여준다.</p>
+<p>SAYD는 <strong>문맥 내 분할(In-Context Segmentation)</strong>을 다룬다. 추론 시 참조 이미지와 마스크로 새 과제를 정의한다. 모델은 제시된 라벨을 다른 이미지에 적용하고 예시에 없는 영역을 구분해야 한다.</p>
+<p>마스크 생성 단계에서 참조 특징을 함께 처리하면 연산량이 늘고 세밀한 경계보다 의미상 비슷한 넓은 영역에 집중할 수 있다. SAYD는 영역 후보 생성과 분류를 분리해 여러 클래스가 같은 후보를 공유하게 한다.</p>
 <figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1428" height="606" loading="lazy" alt="같은 새를 예시에 따라 한 덩어리로 분할하거나 부위별로 나눈다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=22">Wang et al. · Fig. 9</a> · 같은 새를 예시에 따라 한 덩어리로 분할하거나 부위별로 나눈다.</figcaption></figure>
-<ul>
-<li>새 전체를 한 색으로 칠하면 하나의 범주를 보여준다. 머리·날개·몸통을 다른 색으로 칠하면 더 세밀한 과제가 된다. 분할할 사진은 같다.</li>
-<li>문맥 내 분할(ICS)은 추론할 때 정답 예시를 준다. 이미지와 마스크 쌍 여러 개에 새 이미지를 더해 입력하면 가중치를 갱신하지 않고 새 이미지의 영역을 예측한다.</li>
-<li>핵심은 예시가 계산의 어느 지점에 들어가느냐다. SAYD는 새 이미지에서 먼저 영역 후보를 만든다. 예시는 각 후보에 어떤 라벨을 붙일지 결정한다.</li>
-</ul>
-<figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · 신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다.</figcaption></figure>
-<h2>2. 참조 마스크에서 클래스 대표 벡터까지</h2>
+<h2>2. 모델 구조</h2>
+<p>모델은 참조 이미지와 분할할 이미지를 두 경로로 처리한다. 참조 이미지에서는 클래스의 기준을 만들고, 분할할 이미지에서는 영역 후보를 찾는다. 각 후보가 어느 클래스에 속하는지 점수를 계산할 때 두 경로가 만난다.</p>
 <figure><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="1428" height="324" loading="lazy" alt="두 경로는 분류 점수를 계산할 때 만난다. 오른쪽 비교 모델은 디코더에서 더 일찍 예시를 사용한다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=4">Wang et al. · Fig. 4</a> · 두 경로는 분류 점수를 계산할 때 만난다. 오른쪽 비교 모델은 디코더에서 더 일찍 예시를 사용한다.</figcaption></figure>
-<ul>
-<li>공유 DINOv3 ViT-L로 각 이미지를 인코딩한다. 클래스별로 마스크 안의 특징을 평균 내고 L2 정규화한다. K개 대표 벡터를 쌓은 P의 크기는 K × 256이다.</li>
-<li>예시 다섯 장에 클래스가 두 개뿐일 수 있다. 같은 유형의 핵을 100개 표시해도 대표 벡터는 하나다. 평균을 내면서 핵 각각의 좌표는 사라진다.</li>
-<li>쿼리 디코더는 입력 해상도의 1/16인 특징 맵을 읽는다. 별도의 합성곱 경로는 픽셀별 마스크 예측을 위해 특징 해상도를 높인다.</li>
-</ul>
-<h2>3. 디코더 하나에서 두 종류의 출력 만들기</h2>
-<ul>
-<li>4개 블록마다 학습된 쿼리 200개가 대상 이미지의 특징을 조회하고 self-attention으로 정보를 교환한 뒤 MLP로 갱신된다. 헤드는 8개, 특징 차원은 256이다.</li>
-<li>출력마다 두 MLP가 마스크 벡터와 분류 벡터를 각각 만들고 정규화한다. 아래 식은 해상도를 높인 특징 맵 E의 공간 축을 펼친 형태다.</li>
-</ul>
+<p>공유 DINOv3 ViT-L로 각 이미지를 인코딩한다. 클래스별로 마스크 안의 특징을 평균 내고 L2 정규화한다. K개 대표 벡터를 쌓은 P의 크기는 K × 256이다.</p>
+<p>예시 다섯 장에 클래스가 두 개뿐일 수 있다. 같은 유형의 핵을 100개 표시해도 대표 벡터는 하나다. 평균을 내면서 핵 각각의 좌표는 사라진다.</p>
+<p>쿼리 디코더는 입력 해상도의 1/16인 특징 맵을 읽는다. 별도의 합성곱 경로는 픽셀별 마스크 예측을 위해 특징 해상도를 높인다.</p>
+<p>4개 블록마다 학습된 쿼리 200개가 대상 이미지의 특징을 조회하고 self-attention으로 정보를 교환한 뒤 MLP로 갱신된다. 헤드는 8개, 특징 차원은 256이다.</p>
+<p>출력마다 두 MLP가 마스크 벡터와 분류 벡터를 각각 만들고 정규화한다. 아래 식은 해상도를 높인 특징 맵 E의 공간 축을 펼친 형태다.</p>
 <div class="table-wrap"><table><caption>4.1절 · 클래스가 세 개인 예</caption>
 <tr><th>연산</th><th>크기</th><th>의미</th></tr>
 <tr><td>E × Qmapᵀ</td><td>(h·w) × 200</td><td>후보별 픽셀 점수</td></tr>
 <tr><td>Qcls × Pᵀ</td><td>200 × 3</td><td>후보와 각 대표 벡터의 유사도</td></tr>
 <tr><td>τS + β</td><td>200 × 3</td><td>보정된 분류 점수</td></tr>
 </table></div>
-<ul>
-<li>클래스를 하나 더 주면 점수 행렬에 열이 하나 늘어난다. 같은 쿼리 특징과 마스크 벡터를 쓰므로 후보 모양은 유지된다. 분류를 통과한 최종 마스크 집합은 달라질 수 있다.</li>
-</ul>
-<h2>4. 예시 어디에도 맞지 않는 영역 처리</h2>
-<figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · 검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다.</figcaption></figure>
-<ul>
-<li>논문은 쿼리에는 있지만 예시에 없는 클래스들을 <em>ignota</em>라고 부른다. 얼룩말은 이번 예시에 없으면 미지의 대상이고 다음 예시에 등장하면 분할 대상이다.</li>
-<li>대표 벡터가 둘이면 알려진 클래스의 정답은 [1, 0]처럼 표현된다. 예시에 없는 클래스는 [0, 0]이다. 독립적인 이진 손실을 쓰면 서로 무관한 미지의 객체들을 한 양성 클래스로 묶지 않고도 두 점수를 모두 낮출 수 있다.</li>
-<li>추론 시 보정된 로짓의 최댓값이 0 미만이면 거부하고, 나머지는 최고점 클래스를 선택한다. [−0.2, −1.1]이면 첫 점수가 더 높지만 둘 다 음수라 거부한다.</li>
-</ul>
-<h2>5. 추론 전에 무엇을 학습하나?</h2>
+<p>클래스를 하나 더 주면 점수 행렬에 열이 하나 늘어난다. 같은 쿼리 특징과 마스크 벡터를 쓰므로 후보 모양은 유지된다. 분류를 통과한 최종 마스크 집합은 달라질 수 있다.</p>
+<p>앞의 새 예시도 이 구조로 설명할 수 있다. 디코더는 한 번에 새 전체와 그 안에 겹쳐 있는 여러 부위를 후보로 제시할 수 있다. 참조 마스크가 바뀌면 높은 점수를 받는 후보가 달라진다. 따라서 분할 단위를 바꿀 수 있는 범위는 처음에 어떤 부위까지 후보로 만들어 두었는지에 달려 있다.</p>
+<h2>3. 학습 방법</h2>
+<p>공개 데이터셋 12개의 이미지 91만 장과 마스크 1,146만 개를 사용한다. 라벨 의미가 일치하도록 한 학습 사례의 예시 5장과 쿼리 1장을 같은 데이터셋에서 뽑는다.</p>
+<p>무작위로 뽑으면 일부 쿼리 클래스가 예시에서 빠진다. 헝가리안 매칭으로 예측과 정답을 연결한다. 총손실은 분류 BCE의 20배, 마스크 focal 손실의 2배, Dice 손실의 합이다.</p>
+<p>512 × 512 이미지로 배치당 128개 사례를 구성해 AdamW로 55만 스텝 학습한다. 이 과정에서 인코더도 미세 조정한다. 새 과제를 풀 때는 가중치를 고정한다.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · 학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다.</figcaption></figure>
-<ul>
-<li>공개 데이터셋 12개의 이미지 91만 장과 마스크 1,146만 개를 사용한다. 라벨 의미가 일치하도록 한 학습 사례의 예시 5장과 쿼리 1장을 같은 데이터셋에서 뽑는다.</li>
-<li>무작위로 뽑으면 일부 쿼리 클래스가 예시에서 빠진다. 헝가리안 매칭으로 예측과 정답을 연결한다. 총손실은 분류 BCE의 20배, 마스크 focal 손실의 2배, Dice 손실의 합이다.</li>
-<li>512 × 512 이미지로 배치당 128개 사례를 구성해 AdamW로 55만 스텝 학습한다. 이 과정에서 인코더도 미세 조정한다. 새 과제를 풀 때는 가중치를 고정한다.</li>
-</ul>
-<h2>6. 시각 예시는 어디에서 효과적인가?</h2>
-<ul>
-<li>학습에서 제외한 데이터셋 24개 각각에서 전체 클래스를 덮는 예시 약 10장을 뽑아 모든 쿼리에 공통으로 쓴다. 예시 집합을 독립적으로 세 번 뽑아 결과를 평균한다.</li>
-<li>주 비교에서 SAM 3는 텍스트를 받는다. SAM 3-V 실험에서는 참조 이미지와 쿼리를 한 장으로 붙이고 참조 쪽에 박스를 그린다. SAYD는 별도의 정답 마스크를 받는다. 행마다 주어진 정보량이 다르다.</li>
-</ul>
-<div class="table-wrap"><table><caption>표 1 · 의미 분할 mIoU</caption>
-<tr><th>방법</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
-<tr><td>SAM 3</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
-<tr><td>SAM 3-V</td><td>4.81</td><td>3.47</td><td>10.37</td><td>1.89</td></tr>
-<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
-</table></div>
-<ul>
-<li>GTA와 DRAM에서는 텍스트가 앞선다. Cell에서는 SAYD가 텍스트 기준선보다 22.43점 높다. 다만 절대 mIoU도 22.43이므로 세포 경계를 충분히 복원했다고 보기는 어렵다.</li>
-</ul>
-<div class="table-wrap"><table><caption>표 2 · 인스턴스 AP와 파놉틱 PQ</caption>
-<tr><th>Model</th><th>Fashionpedia AP</th><th>iSAID AP</th><th>PASTIS PQ</th><th>Hypersim PQ</th></tr>
-<tr><td>SAM 3</td><td>34.93</td><td>11.56</td><td>13.61</td><td>43.25</td></tr>
-<tr><td>SAYD</td><td>27.60</td><td>15.44</td><td>19.52</td><td>53.30</td></tr>
-</table></div>
-<ul>
-<li>Fashionpedia에서는 SAM 3가 7.33 AP 앞서고 Hypersim에서는 SAYD가 10.05 PQ 앞선다. AP와 PQ는 평가 대상이 다르므로 같은 열 안에서 비교한다.</li>
-</ul>
-<h2>7. 후보 마스크를 만들 때 예시를 빼는 이유</h2>
-<div class="table-wrap"><table><caption>표 4 · Hypersim, 디코더 4블록 비교</caption>
-<tr><th>디코더 입력</th><th>FLOPs</th><th>RQ</th><th>SQ</th><th>Boundary SQ</th></tr>
-<tr><td>쿼리만</td><td>2.20G</td><td>61.08</td><td>81.66</td><td>76.05</td></tr>
-<tr><td>예시 특징 맵 추가</td><td>25.25G</td><td>59.42</td><td>64.91</td><td>57.94</td></tr>
-<tr><td>대표 벡터 추가</td><td>2.31G</td><td>60.17</td><td>70.62</td><td>62.58</td></tr>
-</table></div>
-<ul>
-<li>대표 벡터를 넣는 방식과 비교하면 예시를 뺐을 때 인식 품질은 0.91점, 경계 품질은 13.47점 오른다. 가장 큰 차이는 매칭된 영역의 경계에서 나타난다.</li>
-<li>저자들은 예시를 일찍 넣으면 세밀한 윤곽보다 넓은 의미 영역에 집중할 수 있다고 해석한다. 이 실험은 디코더 변경 효과를 보여주지만 내부 원인까지 밝히지는 않는다.</li>
-<li>표 3의 모델 전체는 파라미터 310.7M이며 쿼리와 예시 각 한 장에서 최대 메모리 1.6 GB, 연산량 0.3 TFLOPs다. 위의 2.20 GFLOPs는 디코더만 센 값이다.</li>
-</ul>
-<h2>8. 후보 생성 단계의 한계</h2>
-<figure><a href="figures/fig12.png" target="_blank" rel="noopener"><img src="figures/fig12.png" width="1428" height="312" loading="lazy" alt="불규칙한 영역이 상위 마스크 후보에 제대로 나타나지 않는 사례."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 12</a> · 불규칙한 영역이 상위 마스크 후보에 제대로 나타나지 않는 사례.</figcaption></figure>
-<ul>
-<li>MetalDAM의 불규칙한 재료 영역은 후보 생성부터 실패할 수 있다. 모든 후보에서 빠진 픽셀은 분류 점수를 높여도 복구할 수 없다.</li>
-<li>클래스당 대표 벡터 하나로 다양한 외형을 압축하는 것도 한계다. 후보를 고정하고 클래스별 평균 벡터 하나와 여러 대표 벡터를 비교하는 후속 실험을 생각할 수 있다.</li>
-</ul>
-<hr>
-<h2 class="questions" lang="en">My Questions</h2>
-<details><summary>예시를 바꾸면 새 한 마리가 부위별 마스크로 어떻게 나뉠까?</summary>
-<div class="table-wrap"><table><caption>후보 집합 예시</caption>
-<tr><th>후보</th><th>새 전체 예시</th><th>부위별 예시</th></tr>
-<tr><td>몸통과 머리 전체</td><td>새</td><td>거부</td></tr>
-<tr><td>머리</td><td>거부</td><td>머리</td></tr>
-<tr><td>날개</td><td>거부</td><td>날개</td></tr>
-</table></div>
-<ul>
-<li>디코더는 서로 겹치는 전체 객체와 부위를 동시에 제안할 수 있다. 대표 벡터가 바뀌면 채택되는 후보가 달라진다. 날개 후보가 전혀 없으면 날개 예시만 늘려 그 윤곽을 새로 만들 수 없다.</li>
-</ul></details>
-<details><summary>DINOv3를 고정하고 코사인 유사도만 계산해도 될까?</summary>
-<div class="table-wrap"><table><caption>표 5 · DINOv3, 10만 스텝</caption>
-<tr><th>인코더</th><th>DRAM</th><th>TigD</th></tr>
-<tr><td>고정</td><td>1.83</td><td>0.46</td></tr>
-<tr><td>미세 조정</td><td>59.20</td><td>12.69</td></tr>
-</table></div>
-<ul>
-<li>이 학습 설정에서 인코더를 고정하면 두 데이터셋 모두 성능이 떨어진다. 10만 스텝짜리 비교로 SAYD 내부의 인코더 적응 효과를 본다. 본 실험은 55만 스텝이라 점수를 직접 대조하면 안 된다.</li>
-</ul></details>
-<details><summary>최근접 클래스가 그대로인데 왜 편향을 학습할까?</summary>
+<h3>참조 예시에 없는 클래스 처리</h3>
+<p>논문은 쿼리에는 있지만 예시에 없는 클래스들을 <em>ignota</em>라고 부른다. 얼룩말은 이번 예시에 없으면 미지의 대상이고 다음 예시에 등장하면 분할 대상이다.</p>
+<p>대표 벡터가 둘이면 알려진 클래스의 정답은 [1, 0]처럼 표현된다. 예시에 없는 클래스는 [0, 0]이다. 독립적인 이진 손실을 쓰면 서로 무관한 미지의 객체들을 한 양성 클래스로 묶지 않고도 두 점수를 모두 낮출 수 있다.</p>
+<p>추론 시 보정된 로짓의 최댓값이 0 미만이면 거부하고, 나머지는 최고점 클래스를 선택한다. [−0.2, −1.1]이면 첫 점수가 더 높지만 둘 다 음수라 거부한다.</p>
+<figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · 검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다.</figcaption></figure>
+<p>모든 점수에 같은 편향을 더해도 클래스 순위는 변하지 않는다. 대신 어떤 클래스라도 받아들일지를 정하는 경계가 달라진다. 가장 가까운 대표 벡터조차 충분히 비슷하지 않을 수 있으므로 저자들은 점수의 배율과 편향을 함께 학습한다.</p>
 <div class="table-wrap"><table><caption>표 6–8 · 10만 스텝</caption>
 <tr><th>BCE 조건</th><th>DRAM</th><th>Ant</th><th>Gala</th></tr>
 <tr><td>편향 학습 제외</td><td>10.79</td><td>5.27</td><td>4.37</td></tr>
 <tr><td>미지 클래스 무시</td><td>54.25</td><td>27.60</td><td>3.24</td></tr>
 <tr><td>전체 모델</td><td>59.20</td><td>31.76</td><td>10.54</td></tr>
 </table></div>
-<ul>
-<li>공통 편향은 순위를 유지하면서 거부 경계를 옮긴다. τ가 양수이면 max(S) ≥ −β/τ일 때만 채택한다. 표 8에서 미지 클래스를 따로 둔 교차 엔트로피 방식의 DRAM 점수는 37.59다.</li>
-</ul></details>
-<details><summary>라벨이 없는 여러 이미지에서 새 세포 유형을 발견할 수 있을까?</summary>
-<ul>
-<li>거부 결과는 주어진 대표 벡터 중 어느 것과도 맞지 않는다는 뜻이다. 거부된 핵 두 개가 서로 다른 유형일 수도 있다. SAYD는 이들을 새 클래스로 묶어 주지 않는다.</li>
-<li>세포 이미지라면 정답 핵마다 모든 후보 중 최고 IoU를 먼저 측정해 볼 수 있다. 최고 IoU가 높은데 결과가 틀리면 대표 벡터 매칭과 거부 기준을 살펴본다. 최고 IoU부터 낮으면 후보 생성 단계가 병목이다.</li>
-</ul></details>
+<h2>4. 실험 결과</h2>
+<p>학습에서 제외한 데이터셋 24개 각각에서 전체 클래스를 덮는 예시 약 10장을 뽑아 모든 쿼리에 공통으로 쓴다. 예시 집합을 독립적으로 세 번 뽑아 결과를 평균한다.</p>
+<p>주 비교에서 SAM 3는 텍스트를 받는다. SAM 3-V 실험에서는 참조 이미지와 쿼리를 한 장으로 붙이고 참조 쪽에 박스를 그린다. SAYD는 별도의 정답 마스크를 받는다. 행마다 주어진 정보량이 다르다.</p>
+<figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · 신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다.</figcaption></figure>
+<div class="table-wrap"><table><caption>표 1 · 의미 분할 mIoU</caption>
+<tr><th>방법</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
+<tr><td>SAM 3</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
+<tr><td>SAM 3-V</td><td>4.81</td><td>3.47</td><td>10.37</td><td>1.89</td></tr>
+<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
+</table></div>
+<p>클래스 이름으로 기대하는 형태를 짐작하기 어려운 과제에서 시각 예시가 특히 유용하다. 모델마다 추론 시 주어진 정보도 다르므로 성능 차이를 구조만의 효과로 해석할 수 없다.</p>
+<div class="table-wrap"><table><caption>표 2 · 인스턴스 AP와 파놉틱 PQ</caption>
+<tr><th>Model</th><th>Fashionpedia AP</th><th>iSAID AP</th><th>PASTIS PQ</th><th>Hypersim PQ</th></tr>
+<tr><td>SAM 3</td><td>34.93</td><td>11.56</td><td>13.61</td><td>43.25</td></tr>
+<tr><td>SAYD</td><td>27.60</td><td>15.44</td><td>19.52</td><td>53.30</td></tr>
+</table></div>
+<h3>인코더 학습과 디코더 구조의 영향</h3>
+<p>SAYD는 추론할 때 가중치를 바꾸지 않고 예시만으로 새 과제를 처리한다. 이 능력은 학습 단계에서 이미지 인코더를 분할 과제에 맞게 조정한 결과다. 학습 내내 DINOv3를 고정한 비교 실험에서는 정확도가 크게 떨어졌다.</p>
+<div class="table-wrap"><table><caption>표 5 · DINOv3, 10만 스텝</caption>
+<tr><th>인코더</th><th>DRAM</th><th>TigD</th></tr>
+<tr><td>고정</td><td>1.83</td><td>0.46</td></tr>
+<tr><td>미세 조정</td><td>59.20</td><td>12.69</td></tr>
+</table></div>
+<p>다음 실험은 같은 인코더를 쓰면서 예시 정보를 입력하는 위치를 바꾼다. 두 비교 모델은 각각 참조 특징 맵 전체 또는 클래스 대표 벡터를 마스크 생성에 사용한다. SAYD는 마스크 후보가 나온 뒤 분류 단계에서 대표 벡터를 사용한다.</p>
+<div class="table-wrap"><table><caption>표 4 · Hypersim, 디코더 4블록 비교</caption>
+<tr><th>디코더 입력</th><th>FLOPs</th><th>RQ</th><th>SQ</th><th>Boundary SQ</th></tr>
+<tr><td>쿼리만</td><td>2.20G</td><td>61.08</td><td>81.66</td><td>76.05</td></tr>
+<tr><td>예시 특징 맵 추가</td><td>25.25G</td><td>59.42</td><td>64.91</td><td>57.94</td></tr>
+<tr><td>대표 벡터 추가</td><td>2.31G</td><td>60.17</td><td>70.62</td><td>62.58</td></tr>
+</table></div>
+<p>가장 큰 차이는 경계 품질에서 나타난다. 저자들은 디코더가 요청한 클래스와 독립적으로 윤곽을 학습하기 때문이라고 해석한다. 이 실험은 조건 입력 경로를 바꿔 비교한 것으로 내부 작동 원리에 대한 설명은 가설이다.</p>
+<h2>5. 한계</h2>
+<figure><a href="figures/fig12.png" target="_blank" rel="noopener"><img src="figures/fig12.png" width="1428" height="312" loading="lazy" alt="불규칙한 영역이 상위 마스크 후보에 제대로 나타나지 않는 사례."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 12</a> · 불규칙한 영역이 상위 마스크 후보에 제대로 나타나지 않는 사례.</figcaption></figure>
+<p>MetalDAM의 불규칙한 재료 영역은 후보 생성부터 실패할 수 있다. 모든 후보에서 빠진 픽셀은 분류 점수를 높여도 복구할 수 없다.</p>
+<p>클래스당 대표 벡터 하나로 다양한 외형을 압축하는 것도 한계다. 후보를 고정하고 클래스별 평균 벡터 하나와 여러 대표 벡터를 비교하는 후속 실험을 생각할 수 있다.</p>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>라벨 없이 두 이미지가 서로의 분할 기준을 정하도록 자기지도 학습할 수 있을까?</summary><p>SAYD는 대표 벡터를 만들 때 참조 마스크가 필요하다. 두 이미지의 역할을 바꾸더라도 새 참조 이미지에 마스크가 있어야 한다. 양방향으로 확장하려면 양쪽의 후보에서 대응 관계를 추론하고 공통 영역이 없는 경우도 구별해야 한다.</p><p>한 가지 실험은 양쪽에서 서로를 선택한 후보 쌍을 남기고, 이미지를 다시 잘라도 같은 영역이 대응하는지 확인하는 것이다. 공통 배경도 이 조건을 만족할 수 있으므로 무관한 이미지 쌍과 배경이 다른 쌍도 평가에 포함해야 한다. 논문에서 검증한 결과가 아니라 후속 연구 아이디어다.</p></details>
 </section>
 <div class="resources"><a href="https://arxiv.org/pdf/2611.29896">Paper · Wang et al.</a><a href="https://github.com/WangYZ1608/SAYD">Official code</a><a href="/blog/sam3/">SAM 3 review</a><a href="/blog/">All posts</a></div></article></main><footer>© 2026 Byeongju Woo</footer></body></html>

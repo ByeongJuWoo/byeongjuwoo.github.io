@@ -56,8 +56,10 @@ The `description` and `researchInterests` fields in `aboutme.ts` are raw HTML st
 ### Paper reviews (`public/blog/`)
 
 - Use the `Paper Review` tag for individual paper reviews.
-- Default to English, with concise, clear bullets instead of narrative paragraphs.
+- Default to English. Write connected, readable paragraphs that explain the paper in its own terms. Use bullets sparingly.
 - Provide a KR / EN switch above the title and equivalent Korean content.
-- Start with a comparison table against relevant predecessor models.
+- Explain the research problem, prior limitations, proposed approach, training and evidence in a natural order. Place figures where they clarify the text.
+- Place comparisons with the relevant section. Explain what the experiment establishes without restating the table values.
+- Keep only questions grounded in the author’s conversations in collapsed details under My Questions after a divider, separate from the review.
 - Include key original paper figures with source attribution and full-size links.
 - Shared review styling and language switching live in `public/blog/assets/`.

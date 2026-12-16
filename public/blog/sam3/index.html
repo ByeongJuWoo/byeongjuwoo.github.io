@@ -2,239 +2,165 @@
 <header><div><a href="/blog/"><strong>Byeongju Woo</strong> <span>/ Blog</span></a><nav aria-label="Main navigation"><a href="/">Home</a><a href="/blog/">Posts</a></nav></div></header>
 <main><article><div class="toolbar"><div class="meta"><time datetime="2026-12-15">2026-12-15</time><span class="tag">Paper Review</span></div><div class="language-switch" role="group" aria-label="Article language"><button type="button" data-language="ko" aria-pressed="false" aria-label="한국어">KR</button><button type="button" data-language="en" aria-pressed="true" aria-label="English">EN</button></div></div><h1>SAM 3: Segment Anything with Concepts</h1>
 
-<section data-content-language="en" lang="en"><div class="table-wrap"><table><thead>
-<tr><th scope="col"></th><th scope="col">SAM 1</th><th scope="col">SAM 2</th><th scope="col">SAM 3</th></tr></thead><tbody>
-<tr><td>Primary scope</td><td>Image</td><td>Image + video</td><td>Image + video + concepts</td></tr>
-<tr><td>Target</td><td>Prompted instance</td><td>Prompted instance over time</td><td>All matching concept instances</td></tr>
-<tr><td>Prompts</td><td>Point / box / mask</td><td>Point / box / mask</td><td>Visual prompts + text / exemplars</td></tr>
-<tr><td>Backbone</td><td>ViT</td><td>Hiera</td><td>Perception Encoder (PE)</td></tr>
-<tr><td>Temporal mechanism</td><td>—</td><td>Memory tracker</td><td>Detector + memory tracker</td></tr>
-<tr><td>Parameters</td><td>636M (H)</td><td>224.4M (L)</td><td>~848M</td></tr></tbody></table></div>
+<section data-content-language="en" lang="en">
+<h2>1. Motivation</h2>
+<p>SAM 2 follows an instance the user has already identified. Tasks such as counting cells or tracking every player in a particular uniform also require finding instances the user has never marked, including objects that enter later.</p>
+<p>SAM 3 defines <strong>Promptable Concept Segmentation (PCS)</strong>. A short phrase, visual examples or both specify a concept. The output is a separate mask for every match, with persistent identities in video and an empty result when the concept is absent.</p>
+<p>Recognition and tracking impose different demands on the representation. Detection must tolerate variation within a category. Tracking must preserve the differences that distinguish one member from another.</p>
 <figure><a href="figures/MainFigure.png" target="_blank" rel="noopener"><img src="figures/MainFigure.png" width="781" height="246" alt="Visual instance prompts and concept-level segmentation." loading="lazy" decoding="async"></a><figcaption>Figure 1 · Visual instance prompts and concept-level segmentation. · <a href="https://arxiv.org/html/2511.16719v1#S1.F1">Carion et al., SAM 3</a></figcaption></figure>
-<h2>1. From an instance to a concept</h2><ul>
-<li><strong>PVS:</strong> select a particular object through spatial prompts.</li>
-<li><strong>PCS:</strong> detect and segment all instances matching a short noun phrase, visual exemplars, or both.</li>
-<li><strong>Negative images matter:</strong> return no detections when the concept is absent.</li></ul>
-<ul>
-<li>Imagine three red cars. A box in SAM 2 selects car A. In SAM 3 concept mode, the same box can ask for A, B and C. When D enters the video, the detector can start another track without a click.</li>
-</ul>
-<h2>2. Visual exemplars: what does the box mean?</h2>
-<figure><a href="figures/Task.png" target="_blank" rel="noopener"><img src="figures/Task.png" width="783" height="184" alt="Text, positive and negative exemplars, and refinement." loading="lazy" decoding="async"></a><figcaption>Figure 3 · Text, positive and negative exemplars, and refinement. · <a href="https://arxiv.org/html/2511.16719v1#S2.F3">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>PVS box:</strong> identify one instance. <strong>PCS exemplar box:</strong> illustrate the concept to search for.</li>
-<li><strong>Text is optional.</strong> Exemplar-only prompting is supported; language-free prompting alone is not a new capability.</li>
-<li><strong>Encoding:</strong> box position + positive/negative label + ROI-pooled visual features; a transformer builds contextual prompt tokens.</li>
-<li><strong>Interpretation:</strong> learned prompt-conditioned detection, not just nearest-neighbor feature matching.</li></ul>
-<ul>
-<li>One box leaves the intended attribute ambiguous. If a red truck also appears, marking it as a negative exemplar helps distinguish “red car” from “red vehicle.” The update can change multiple detections.</li>
-</ul>
-<h2>3. Architecture: detector and tracker</h2>
-<figure><a href="figures/ModelMain.png" target="_blank" rel="noopener"><img src="figures/ModelMain.png" width="782" height="222" alt="A shared vision encoder with separate detection and tracking paths." loading="lazy" decoding="async"></a><figcaption>Figure 4 · A shared vision encoder with separate detection and tracking paths. · <a href="https://arxiv.org/html/2511.16719v1#S3.F4">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>Detector:</strong> find every instance of the requested concept; tolerate differences between instances.</li>
-<li><strong>Tracker:</strong> preserve individual identities; distinguish similar instances.</li>
-<li><strong>Shared backbone, separate paths:</strong> reduce conflict between category recognition and instance discrimination.</li>
-<li><strong>Video:</strong> associate detections with propagated tracks; initialize newly detected objects and refine existing tracks.</li></ul>
-<figure><a href="figures/ModelAppendix.png" target="_blank" rel="noopener"><img src="figures/ModelAppendix.png" width="781" height="365" alt="Detailed prompt fusion, object queries, presence head, and tracker." loading="lazy" decoding="async"></a><figcaption>Figure 11 · Detailed prompt fusion, object queries, presence head, and tracker. · <a href="https://arxiv.org/html/2511.16719v1#A1.F11">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>Fusion encoder:</strong> image features attend to text/exemplar tokens; the image representation becomes concept-conditioned.</li>
-<li><strong>DETR-style decoder:</strong> learned object queries produce instance scores, boxes, and masks.</li>
-<li><strong>Reading the diagram:</strong> yellow = new components; blue = SAM 2 components; cyan = PE.</li></ul>
-<ul><li>PE-L+ uses 14-pixel patches at 1008 × 1008, giving a 72 × 72 grid. Four of 32 layers use global attention. The other layers use windows.</li>
-<li>Six fusion blocks condition image queries on prompt keys and values. Six decoder layers update 200 object queries using prompts and visual features.</li></ul>
+<h2>2. Architecture</h2>
+<p>SAM 3 shares a vision encoder between a detector that searches the entire frame and a tracker that follows previously identified objects. The detector can introduce an object that was absent at the start. The tracker can keep its identity through frames where detection is uncertain.</p>
+<figure><a href="figures/ModelMain.png" target="_blank" rel="noopener"><img src="figures/ModelMain.png" width="782" height="222" alt="A shared vision encoder with separate detection and tracking paths." loading="lazy" decoding="async"></a><figcaption>Figure 4 · A shared vision encoder with separate detection and tracking paths. · <a href="https://arxiv.org/html/2511.16719v1#S3.F4">Carion et al., SAM 3</a></figcaption></figure>
+<h3>How an example defines a concept</h3>
+<p>A box in the original SAM selects one instance. In concept mode, the same box serves as an example of what to find elsewhere in the image. The exemplar encoder combines the box coordinates, its positive or negative label and visual features pooled from inside the box. A small transformer integrates this information with the surrounding image.</p>
+<p>One box leaves the intended attribute ambiguous. If a red truck also appears, marking it as a negative exemplar helps distinguish “red car” from “red vehicle.” The update can change multiple detections.</p>
+<figure><a href="figures/Task.png" target="_blank" rel="noopener"><img src="figures/Task.png" width="783" height="184" alt="Text, positive and negative exemplars, and refinement." loading="lazy" decoding="async"></a><figcaption>Figure 3 · Text, positive and negative exemplars, and refinement. · <a href="https://arxiv.org/html/2511.16719v1#S2.F3">Carion et al., SAM 3</a></figcaption></figure>
+<h3>From prompt tokens to instance masks</h3>
+<p>Text and exemplar tokens form a common prompt sequence. The fusion encoder updates image features by attending to that sequence. A change from “car” to “red car” can therefore alter the visual features that the detector uses to localize objects, even when the image stays the same.</p>
+<figure><a href="figures/ModelAppendix.png" target="_blank" rel="noopener"><img src="figures/ModelAppendix.png" width="781" height="365" alt="Detailed prompt fusion, object queries, presence head, and tracker." loading="lazy" decoding="async"></a><figcaption>Figure 11 · Detailed prompt fusion, object queries, presence head, and tracker. · <a href="https://arxiv.org/html/2511.16719v1#A1.F11">Carion et al., SAM 3</a></figcaption></figure>
+<p>The decoder updates a set of learned object queries using both the prompt and the conditioned image features. Each query predicts a box and a match score. The segmentation head combines query embeddings with dense image features to produce a separate mask for each candidate.</p>
 <div class="table-wrap"><table><caption>Tracing one frame through the detector and tracker · §3, Appendix C</caption>
 <tr><th>Stage</th><th>Input</th><th>Output</th></tr>
 <tr><td>PE-L+</td><td>1008 × 1008</td><td>72 × 72 patch grid</td></tr>
 <tr><td>Fusion × 6</td><td>Image Q + prompt K/V</td><td>Conditioned image tokens</td></tr>
 <tr><td>Decoder × 6</td><td>200 queries + presence token</td><td>Boxes, masks, scores</td></tr>
 <tr><td>Tracker</td><td>Prior masks and object memory</td><td>Propagated masks with IDs</td></tr>
-</table></div><ul>
-<li>An object query is a candidate slot. Its index can change between frames. Persistent IDs come from associating current detections with propagated masks by IoU.</li>
-<li>Unmatched detections can start tracks. Repeated misses reduce track confidence. The tracker periodically takes a high-confidence detection as a fresh mask prompt to correct drift after occlusion.</li>
-</ul>
-<h2>4. Presence token: is the concept present at all?</h2><ul>
-<li><strong>Global recognition:</strong> one presence score estimates whether the requested concept appears in the image.</li>
-<li><strong>Local prediction:</strong> each object query estimates a matching instance, conditioned on concept presence.</li>
-<li><strong>Final score:</strong> presence probability × conditional instance score.</li>
-<li><strong>Example:</strong> “player in red” should score low in an image containing only white uniforms.</li>
-<li><strong>Distinction:</strong> rejecting an absent concept is recognition; drawing a precise boundary is mask localization.</li></ul>
-<ul>
-<li>Suppose two candidates score 0.90 and 0.60. A presence score of 0.10 reduces them to 0.09 and 0.06. Both shrink by the same factor, so the presence head alone cannot decide which car is red.</li>
-</ul>
-<h2>5. Training and the data engine</h2>
-<figure><a href="figures/DataEngine.png" target="_blank" rel="noopener"><img src="figures/DataEngine.png" width="782" height="218" alt="Concept annotation with mask and exhaustivity verification." loading="lazy" decoding="async"></a><figcaption>Figure 5 · Concept annotation with mask and exhaustivity verification. · <a href="https://arxiv.org/html/2511.16719v1#S4.F5">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>Training sequence:</strong> vision-language pretraining → detector pretraining → high-quality interactive training → tracker training with a frozen backbone.</li>
-<li><strong>Hard negatives:</strong> train on similar but absent concepts, not only obviously unrelated labels.</li>
-<li><strong>Two verification targets:</strong> are individual masks correct, and have all matching instances been included?</li>
-<li><strong>Takeaway:</strong> architecture, supervision, and annotation quality must be evaluated together.</li></ul><ul>
-
-<li>SA-Co includes 4M concept labels and 52M high-quality masks, plus 1.4B synthetic masks. Missed objects supply positive exemplars and false detections supply negatives.</li></ul>
-<h2>6. What drives concept accuracy?</h2><div class="table-wrap"><table>
-<tr><th>Presence</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
-<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
-<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr></table></div><ul>
-<li>Table 8 · Recognition improves enough to offset weaker localization. On absent concepts the presence loss supplies supervision and query classification loss is skipped.</li>
-<li>With 0, 5, 15 and 30 hard negatives per image, cgF1 rises from 28.3 to 39.4, 41.8 and 43.0.</li>
-<li>External data alone scores 23.7 cgF1. Adding synthetic data yields 32.8, adding high-quality data alone yields 45.5, and combining all three yields 47.4.</li></ul>
-<h2>7. Results by task</h2><ul>
-<li>SA-Co/Gold · Text prompts reach 54.1 cgF1 against 72.8 for humans. This metric combines recognition and localization.</li>
-<li>Table 3 · Box AP on positive images with one ground-truth exemplar.</li></ul><div class="table-wrap"><table>
+</table></div>
+<h3>Separating recognition from localization</h3>
+<p>An image of players in white can yield excellent person masks even when the prompt asks for players in red. SAM 3 gives the decoder a shared presence token to estimate whether the requested concept occurs anywhere in the image. It multiplies that probability by each query’s conditional match score.</p>
+<p>All candidates receive the same multiplier. A low presence score can suppress an entire set of false detections, but it cannot change their relative ranking or redraw a boundary. Those decisions still depend on the individual queries and the mask head.</p>
+<h3>Detection and tracking in video</h3>
+<p>An object query is a candidate slot. Its index can change between frames. Persistent IDs come from associating current detections with propagated masks by IoU.</p>
+<p>Unmatched detections can start tracks. Repeated misses reduce track confidence. The tracker periodically takes a high-confidence detection as a fresh mask prompt to correct drift after occlusion.</p>
+<h2>3. Training</h2>
+<p>Training begins with image–text alignment in the Perception Encoder. The authors then train the detector on large-scale segmentation data and refine it with exhaustively annotated examples. The final stage freezes the backbone and trains the video tracker.</p>
+<figure><a href="figures/DataEngine.png" target="_blank" rel="noopener"><img src="figures/DataEngine.png" width="782" height="218" alt="Concept annotation with mask and exhaustivity verification." loading="lazy" decoding="async"></a><figcaption>Figure 5 · Concept annotation with mask and exhaustivity verification. · <a href="https://arxiv.org/html/2511.16719v1#S4.F5">Carion et al., SAM 3</a></figcaption></figure>
+<p>Exhaustive labels matter because an unmarked object can otherwise look like a negative example. The data engine checks each mask for accuracy and the full set for missing instances. During interactive training, missed objects become positive exemplars and false detections become negative ones.</p>
+<h2>4. Experiments</h2>
+<p>Table 3 evaluates box AP on images known to contain the concept, using a ground-truth box as the exemplar. This setup tests how well one example locates additional instances. It cannot measure rejection on negative images.</p>
+<div class="table-wrap"><table>
 <tr><th>Dataset</th><th>Text</th><th>Exemplar</th><th>Both</th></tr>
 <tr><td>COCO</td><td>58.8</td><td>76.8</td><td>78.1</td></tr>
 <tr><td>LVIS</td><td>54.7</td><td>76.0</td><td>78.4</td></tr>
-<tr><td>ODinW13</td><td>63.1</td><td>82.2</td><td>81.8</td></tr></table></div><ul>
-<li>Table 6 · SA-37 interactive image mIoU. SAM 2.1-L leads at one click, SAM 3 at three and five.</li></ul><div class="table-wrap"><table>
+<tr><td>ODinW13</td><td>63.1</td><td>82.2</td><td>81.8</td></tr></table></div>
+<p>The presence head improves image-level recognition while localization declines slightly. The combined score can therefore improve even when candidate masks are less accurate.</p>
+<div class="table-wrap"><table>
+<tr><th>Presence</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
+<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
+<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr></table></div>
+<p>Hard negatives test a related failure mode. Pairing an image of a yellow bus with “red bus” forces the model to attend to the modifier as well as the noun. The largest improvement comes when these near misses first enter training.</p>
+<div class="table-wrap"><table><caption>Table 8 · SA-Co/Gold</caption><tr><th>Hard negatives per image</th><th>0</th><th>5</th><th>15</th><th>30</th></tr><tr><td>cgF1</td><td>28.3</td><td>39.4</td><td>41.8</td><td>43.0</td></tr></table></div>
+<h3>Interactive segmentation and video tracking</h3>
+<p>The original visual prompting benchmarks help separate the gains in concept recognition from improvements in segmentation. SAM 2.1 and SAM 3 are close on the first click. Their results diverge more on long videos, where a track has more opportunities to drift.</p>
+<div class="table-wrap"><table><caption>SA-37 · mIoU</caption>
 <tr><th>Model</th><th>1 click</th><th>3 clicks</th><th>5 clicks</th><th>FPS</th></tr>
 <tr><td>SAM-H</td><td>58.5</td><td>77.0</td><td>82.1</td><td>41.0</td></tr>
 <tr><td>SAM 2.1-L</td><td>66.4</td><td>80.3</td><td>84.3</td><td>93.0</td></tr>
-<tr><td>SAM 3</td><td>66.1</td><td>81.3</td><td>85.1</td><td>43.5</td></tr></table></div><ul>
-<li>Table 5 · Video J&amp;F improves most on long sequences in LVOSv2 (+8.9).</li></ul><div class="table-wrap"><table>
+<tr><td>SAM 3</td><td>66.1</td><td>81.3</td><td>85.1</td><td>43.5</td></tr></table></div>
+<div class="table-wrap"><table><caption>Video object segmentation · J&amp;F</caption>
 <tr><th>Model</th><th>DAVIS17</th><th>LVOSv2</th><th>SA-V test</th><th>MOSEv1</th><th>YT-VOS19</th></tr>
 <tr><td>SAM 2.1-L</td><td>90.7</td><td>79.6</td><td>78.4</td><td>77.9</td><td>89.3</td></tr>
 <tr><td>SAM 3</td><td>92.2</td><td>88.5</td><td>84.4</td><td>78.4</td><td>89.7</td></tr></table></div>
-<h2>8. SAM 3 Agent</h2><ul>
-<li>A multimodal model breaks a request into concepts, calls SAM 3 and checks masks before retrying. A request for rain gear might trigger umbrella and raincoat searches.</li>
-<li>ReasonSeg test gIoU reaches 63.0 with Qwen2.5-VL 7B, 70.8 with 72B and 74.0 with Gemini 2.5 Pro (Table 7).</li></ul>
-<h2>9. Cell segmentation and co-segmentation</h2><ul>
-<li>Appendix E lists PanNuke in SA-Co/EXT training and SA-Co/Bio evaluation. The domain was seen during training. The Bio score of 55.4 pmF1 pools multiple datasets.</li>
-<li>A box around one nucleus supplies a concept within the image. In-context segmentation often uses a separate support image and mask. Unsupervised co-segmentation must infer what the images share.</li></ul>
-<hr>
-<h2 class="questions" lang="en">My Questions</h2>
-<details><summary>Can the presence head fix a bad mask?</summary>
-<div class="table-wrap"><table><caption>Table 8a · SA-Co/Gold</caption>
-<tr><th>Head</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
-<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
-<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr>
-</table></div>
-<ul>
-<li>Image-level recognition rises by 0.05 while localization falls by 2.0 points. The combined gain comes from better rejection of absent concepts. The head rescales scores and leaves mask pixels unchanged.</li>
-</ul></details><details><summary>Does a stronger PCS backbone also match unseen cell types better?</summary><div class="table-wrap"><table><caption>Table 10 · Encoder ablation</caption>
+<h2>5. Scope and limitations</h2>
+<p>SAM 3 Agent uses a multimodal model that breaks a request into concepts, calls SAM 3 and checks masks before retrying. A request for rain gear might trigger umbrella and raincoat searches.</p>
+<p>The agent adds a reasoning step outside the segmenter. Its results depend on whether the language model can express the request as concepts the detector recognizes. For fine-grained domains, a separate concern is whether the visual encoder distinguishes the relevant categories at all.</p>
+<div class="table-wrap"><table><caption>Table 10 · Encoder ablation</caption>
 <tr><th>Encoder</th><th>SA-Co/Gold cgF1</th><th>COCO-O AP</th></tr>
 <tr><td>PE-L+ · aligned</td><td>43.2</td><td>42.5</td></tr>
 <tr><td>PE-L+ · DistilRoBERTa</td><td>38.1</td><td>39.6</td></tr>
 <tr><td>DINOv2-L · DistilRoBERTa</td><td>35.3</td><td>31.9</td></tr>
-</table></div><ul>
-<li>The PE versus DINOv2 comparison measures concept segmentation with language. Testing visual matching requires a separate evaluation on held-out cell types.</li></ul></details>
-<details><summary>What remains open if SAM 3 already works without text?</summary><div class="table-wrap"><table><caption>Where does the target come from?</caption>
+</table></div>
+<p>Appendix E lists PanNuke in SA-Co/EXT training and SA-Co/Bio evaluation. The domain was seen during training. The Bio score of 55.4 pmF1 pools multiple datasets.</p>
+<p>A box around one nucleus supplies a concept within the image. In-context segmentation often uses a separate support image and mask. Unsupervised co-segmentation must infer what the images share.</p>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>Can two images reveal a shared concept without an exemplar?</summary><div class="table-wrap"><table><caption>Where does the target come from?</caption>
 <tr><th>Method</th><th>Target definition</th></tr>
 <tr><td>SAM 3 PCS</td><td>Text or exemplar on the input</td></tr>
 <tr><td><a href="/blog/sayd/">SAYD</a></td><td>Masks on separate reference images</td></tr>
 <tr><td>Unsupervised co-segmentation</td><td>Shared structure inferred across images</td></tr>
 </table></div><ul>
-<li>Remove the exemplar and test whether images can jointly reveal a shared category. Then measure whether exchanging information improves masks in both images. This is a research hypothesis.</li></ul></details></section>
-<section data-content-language="ko" lang="ko" hidden><div class="table-wrap"><table><thead>
-<tr><th scope="col"></th><th scope="col">SAM 1</th><th scope="col">SAM 2</th><th scope="col">SAM 3</th></tr></thead><tbody>
-<tr><td>주요 범위</td><td>Image</td><td>Image + video</td><td>이미지·영상·개념</td></tr>
-<tr><td>대상</td><td>지정한 객체</td><td>지정한 객체를 시간에 따라 추적</td><td>개념에 맞는 모든 객체</td></tr>
-<tr><td>Prompts</td><td>점·박스·마스크</td><td>점·박스·마스크</td><td>시각 프롬프트와 텍스트·예시</td></tr>
-<tr><td>Backbone</td><td>ViT</td><td>Hiera</td><td>Perception Encoder (PE)</td></tr>
-<tr><td>시간 처리</td><td>—</td><td>Memory tracker</td><td>Detector + memory tracker</td></tr>
-<tr><td>파라미터 수</td><td>636M (H)</td><td>224.4M (L)</td><td>~848M</td></tr></tbody></table></div>
+<li>SAM 3 still relies on a supplied concept, even when the prompt is visual. Learning to find a common object without either prompt would require a separate training signal. One way to test bidirectional matching is to compare masks in both images before and after exchanging features, including pairs with no common object. The paper does not evaluate this setting.</li></ul></details>
+</section>
+<section data-content-language="ko" lang="ko" hidden>
+<h2>1. 연구 배경과 목적</h2>
+<p>SAM 2는 사용자가 지정한 객체를 추적한다. 세포를 세거나 특정 유니폼을 입은 선수 전원을 추적하려면 사용자가 표시하지 않은 객체와 영상 중간에 새로 등장한 객체까지 찾아야 한다.</p>
+<p>SAM 3는 이를 <strong>Promptable Concept Segmentation(PCS)</strong>으로 정의한다. 짧은 문구나 시각 예시로 개념을 지정하면 해당하는 모든 객체에 개별 마스크를 부여한다. 영상에서는 ID를 유지하고 해당 개념이 없으면 빈 결과를 반환해야 한다.</p>
+<p>검출과 추적은 특징 표현에 서로 다른 요구를 한다. 검출은 같은 범주 안의 외형 차이를 허용해야 하고, 추적은 개별 객체를 구별하는 차이를 보존해야 한다.</p>
 <figure><a href="figures/MainFigure.png" target="_blank" rel="noopener"><img src="figures/MainFigure.png" width="781" height="246" alt="Visual instance prompt와 concept-level segmentation." loading="lazy" decoding="async"></a><figcaption>Figure 1 · Visual instance prompt와 concept-level segmentation. · <a href="https://arxiv.org/html/2511.16719v1#S1.F1">Carion et al., SAM 3</a></figcaption></figure>
-<h2>1. Instance에서 concept으로</h2><ul>
-<li><strong>PVS:</strong> 공간 prompt로 특정 객체를 지정.</li>
-<li><strong>PCS:</strong> 짧은 명사구, visual exemplar 또는 둘의 조합에 해당하는 모든 instance를 검출·분할.</li>
-<li><strong>Negative image도 중요:</strong> concept이 없으면 검출 결과도 없어야 함.</li></ul>
-<ul>
-<li>빨간 차가 세 대 있다고 하자. SAM 2에서 박스는 A 한 대를 지정한다. SAM 3의 개념 모드에서는 같은 박스로 A·B·C를 모두 요청할 수 있다. 영상에 D가 진입하면 추가 클릭 없이 새 트랙을 시작할 수 있다.</li>
-</ul>
-<h2>2. Visual exemplar: 박스는 무엇을 의미하나?</h2>
-<figure><a href="figures/Task.png" target="_blank" rel="noopener"><img src="figures/Task.png" width="783" height="184" alt="텍스트, positive·negative exemplar, refinement." loading="lazy" decoding="async"></a><figcaption>Figure 3 · 텍스트, positive·negative exemplar, refinement. · <a href="https://arxiv.org/html/2511.16719v1#S2.F3">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>PVS box:</strong> instance 하나를 지정. <strong>PCS exemplar box:</strong> 탐색할 concept의 예시.</li>
-<li><strong>Text는 선택 사항.</strong> Exemplar만으로도 동작. Language-free prompting 자체가 새로운 기능은 아님.</li>
-<li><strong>Encoding:</strong> 박스 위치 + positive/negative label + ROI-pooled visual feature. Transformer로 문맥을 반영한 prompt token 생성.</li>
-<li><strong>해석:</strong> 단순 nearest-neighbor matching이 아닌 학습된 prompt-conditioned detection.</li></ul>
-<ul>
-<li>박스 하나로는 어떤 속성이 중요한지 모호하다. 빨간 트럭까지 잡혔다면 그 트럭을 음성 예시로 지정해 빨간 차량과 빨간 승용차를 구별할 수 있다. 이 교정은 여러 검출 결과에 영향을 준다.</li>
-</ul>
-<h2>3. 구조: detector와 tracker</h2>
-<figure><a href="figures/ModelMain.png" target="_blank" rel="noopener"><img src="figures/ModelMain.png" width="782" height="222" alt="Vision encoder를 공유하는 detection·tracking 경로." loading="lazy" decoding="async"></a><figcaption>Figure 4 · Vision encoder를 공유하는 detection·tracking 경로. · <a href="https://arxiv.org/html/2511.16719v1#S3.F4">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>Detector:</strong> 요청한 concept의 모든 instance 탐색. Instance 사이의 차이를 허용.</li>
-<li><strong>Tracker:</strong> 개별 identity 유지. 비슷한 instance를 구분.</li>
-<li><strong>Backbone 공유, 경로 분리:</strong> category recognition과 instance discrimination의 충돌을 줄임.</li>
-<li><strong>비디오:</strong> detection과 전파된 track을 연결. 신규 객체 초기화와 기존 track 보정.</li></ul>
-<figure><a href="figures/ModelAppendix.png" target="_blank" rel="noopener"><img src="figures/ModelAppendix.png" width="781" height="365" alt="Prompt fusion, object query, presence head, tracker 상세 구조." loading="lazy" decoding="async"></a><figcaption>Figure 11 · Prompt fusion, object query, presence head, tracker 상세 구조. · <a href="https://arxiv.org/html/2511.16719v1#A1.F11">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>Fusion encoder:</strong> 이미지 feature가 text/exemplar token을 attend. Concept-conditioned 이미지 표현 생성.</li>
-<li><strong>DETR-style decoder:</strong> 학습된 object query로 instance score, box, mask 예측.</li>
-<li><strong>그림 읽기:</strong> 노랑 = 새 구성 요소, 파랑 = SAM 2, 청록 = PE.</li></ul>
-<ul><li>PE-L+는 1008 × 1008 입력을 14픽셀 패치로 나눠 72 × 72 격자를 만든다. 32개 층 중 4개는 전역 attention, 나머지는 윈도우 attention을 쓴다.</li>
-<li>Fusion 블록 6개에서 이미지가 Q, 프롬프트가 K/V다. 디코더 6개 층이 프롬프트와 시각 특징으로 객체 쿼리 200개를 갱신한다.</li></ul>
+<h2>2. 모델 구조</h2>
+<p>SAM 3는 프레임 전체에서 대상을 찾는 검출기와 이미 찾은 객체를 따라가는 추적기가 하나의 비전 인코더를 공유한다. 영상 중간에 새 객체가 등장하면 검출기가 찾아낸다. 이후 검출이 불확실한 프레임에서도 추적기는 이전 관측을 이용해 같은 ID를 이어 갈 수 있다.</p>
+<figure><a href="figures/ModelMain.png" target="_blank" rel="noopener"><img src="figures/ModelMain.png" width="782" height="222" alt="Vision encoder를 공유하는 detection·tracking 경로." loading="lazy" decoding="async"></a><figcaption>Figure 4 · Vision encoder를 공유하는 detection·tracking 경로. · <a href="https://arxiv.org/html/2511.16719v1#S3.F4">Carion et al., SAM 3</a></figcaption></figure>
+<h3>예시가 분할 기준이 되는 과정</h3>
+<p>기존 SAM에서 박스는 특정 객체 하나를 지정한다. SAM 3의 개념 분할 모드에서는 같은 박스가 이미지의 다른 곳에서 무엇을 찾을지 보여주는 예시가 된다. 예시 인코더는 박스 좌표와 양성·음성 라벨, 박스 내부에서 모은 시각 특징을 결합한다. 작은 트랜스포머가 이 정보에 주변 이미지의 문맥을 반영한다.</p>
+<p>박스 하나로는 어떤 속성이 중요한지 모호하다. 빨간 트럭까지 잡혔다면 그 트럭을 음성 예시로 지정해 빨간 차량과 빨간 승용차를 구별할 수 있다. 이 교정은 여러 검출 결과에 영향을 준다.</p>
+<figure><a href="figures/Task.png" target="_blank" rel="noopener"><img src="figures/Task.png" width="783" height="184" alt="텍스트, positive·negative exemplar, refinement." loading="lazy" decoding="async"></a><figcaption>Figure 3 · 텍스트, positive·negative exemplar, refinement. · <a href="https://arxiv.org/html/2511.16719v1#S2.F3">Carion et al., SAM 3</a></figcaption></figure>
+<h3>프롬프트 토큰에서 개별 마스크까지</h3>
+<p>텍스트와 시각 예시를 토큰 시퀀스 하나로 합친다. 융합 인코더는 이 시퀀스를 참조해 이미지 특징을 갱신한다. 같은 사진에서도 프롬프트를 ‘자동차’에서 ‘빨간 자동차’로 바꾸면 검출기가 위치를 찾는 데 사용하는 이미지 특징부터 달라진다.</p>
+<figure><a href="figures/ModelAppendix.png" target="_blank" rel="noopener"><img src="figures/ModelAppendix.png" width="781" height="365" alt="Prompt fusion, object query, presence head, tracker 상세 구조." loading="lazy" decoding="async"></a><figcaption>Figure 11 · Prompt fusion, object query, presence head, tracker 상세 구조. · <a href="https://arxiv.org/html/2511.16719v1#A1.F11">Carion et al., SAM 3</a></figcaption></figure>
+<p>디코더는 프롬프트와 갱신된 이미지 특징을 함께 참조해 학습된 객체 쿼리를 갱신한다. 각 쿼리가 박스와 일치 점수를 예측하고, 분할 헤드는 쿼리 임베딩과 픽셀별 특징을 결합해 후보마다 마스크를 만든다.</p>
 <div class="table-wrap"><table><caption>프레임 하나가 검출기와 추적기를 통과하는 과정 · 3절, 부록 C</caption>
 <tr><th>단계</th><th>입력</th><th>출력</th></tr>
 <tr><td>PE-L+</td><td>1008 × 1008</td><td>72 × 72 패치 격자</td></tr>
 <tr><td>Fusion × 6</td><td>이미지 Q + 프롬프트 K/V</td><td>개념을 반영한 이미지 토큰</td></tr>
 <tr><td>Decoder × 6</td><td>쿼리 200개와 존재 토큰</td><td>박스, 마스크, 점수</td></tr>
 <tr><td>Tracker</td><td>이전 마스크와 객체 메모리</td><td>ID를 유지한 마스크</td></tr>
-</table></div><ul>
-<li>객체 쿼리는 후보를 담는 자리다. 프레임이 바뀌면 쿼리 번호도 달라질 수 있다. 현재 검출과 전파한 마스크를 IoU로 연결해 ID를 유지한다.</li>
-<li>매칭되지 않은 검출은 새 트랙 후보가 된다. 반복해서 매칭에 실패하면 신뢰도가 낮아진다. 추적기는 주기적으로 신뢰도 높은 검출 마스크를 새 프롬프트로 받아 가림 이후의 오차를 교정한다.</li>
-</ul>
-<h2>4. Presence token: concept이 존재하는가?</h2><ul>
-<li><strong>Global recognition:</strong> 이미지에 요청한 concept이 있는지 presence score 하나로 예측.</li>
-<li><strong>Local prediction:</strong> 각 object query는 concept 존재를 조건으로 해당 instance를 예측.</li>
-<li><strong>최종 score:</strong> presence 확률 × 조건부 instance score.</li>
-<li><strong>예시:</strong> 흰 유니폼만 있는 이미지에서 “player in red”의 점수는 낮아야 함.</li>
-<li><strong>구분:</strong> 없는 concept을 거부하는 것은 recognition, 정교한 경계를 그리는 것은 mask localization.</li></ul>
-<ul>
-<li>후보 점수가 0.90과 0.60이고 존재 확률이 0.10이면 최종 점수는 0.09와 0.06이다. 두 점수가 같은 비율로 줄어 순위는 그대로다. 어느 차가 빨간지는 개별 쿼리가 구분해야 한다.</li>
-</ul>
-<h2>5. 학습과 데이터 엔진</h2>
-<figure><a href="figures/DataEngine.png" target="_blank" rel="noopener"><img src="figures/DataEngine.png" width="782" height="218" alt="Mask·exhaustivity 검증을 포함한 concept annotation." loading="lazy" decoding="async"></a><figcaption>Figure 5 · Mask·exhaustivity 검증을 포함한 concept annotation. · <a href="https://arxiv.org/html/2511.16719v1#S4.F5">Carion et al., SAM 3</a></figcaption></figure><ul>
-<li><strong>학습 순서:</strong> vision-language 사전학습 → detector 사전학습 → 고품질 interactive 학습 → backbone을 고정한 tracker 학습.</li>
-<li><strong>Hard negative:</strong> 명백히 무관한 label뿐 아니라 비슷하지만 존재하지 않는 concept으로 학습.</li>
-<li><strong>두 가지 검증:</strong> 각 mask가 정확한가? 해당 instance를 빠짐없이 포함했는가?</li>
-<li><strong>핵심:</strong> 아키텍처, supervision, annotation 품질을 함께 평가.</li></ul><ul>
-
-<li>SA-Co는 개념 라벨 400만 개, 고품질 마스크 5,200만 개와 합성 마스크 14억 개를 포함한다. 놓친 객체는 양성 예시로, 오검출은 음성 예시로 사용한다.</li></ul>
-<h2>6. 개념 분할 성능을 높인 요인</h2><div class="table-wrap"><table>
-<tr><th>Presence</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
-<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
-<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr></table></div><ul>
-<li>표 8 · 위치 정확도 하락보다 존재 판별 개선 효과가 컸다. 개념이 없는 이미지에서는 쿼리 분류 손실을 생략하고 presence 손실로 학습한다.</li>
-<li>이미지당 어려운 음성 예시를 0, 5, 15, 30개로 늘리면 cgF1은 28.3, 39.4, 41.8, 43.0으로 오른다.</li>
-<li>외부 데이터만 쓰면 cgF1은 23.7이다. 합성 데이터 추가 시 32.8, 고품질 데이터 추가 시 45.5, 모두 사용하면 47.4다.</li></ul>
-<h2>7. 태스크별 성능</h2><ul>
-<li>SA-Co/Gold · 텍스트 입력에서 모델은 cgF1 54.1, 사람은 72.8이다. 개념 판별과 위치 정확도를 함께 반영한다.</li>
-<li>표 3 · 대상이 있는 이미지에서 정답 박스 한 개를 예시로 사용한 검출 AP.</li></ul><div class="table-wrap"><table>
+</table></div>
+<h3>개념의 존재 여부와 위치를 분리하는 이유</h3>
+<p>흰 유니폼을 입은 선수만 있는 사진에서도 사람의 윤곽은 정확히 찾을 수 있다. 하지만 요청이 ‘빨간 유니폼을 입은 선수’라면 정답은 빈 집합이다. SAM 3는 디코더에 공통 presence token을 넣어 이미지 전체에 해당 개념이 존재할 확률을 예측한다. 이 확률을 각 쿼리의 조건부 일치 점수에 곱한다.</p>
+<p>모든 후보에 같은 값을 곱하므로 존재 확률이 낮으면 오검출 전체를 억제할 수 있다. 후보 사이의 순위나 마스크 경계는 그대로다. 어떤 선수가 조건에 맞고 어디까지가 그 선수의 영역인지는 개별 쿼리와 마스크 헤드가 결정한다.</p>
+<h3>영상에서의 검출과 추적</h3>
+<p>객체 쿼리는 후보를 담는 자리다. 프레임이 바뀌면 쿼리 번호도 달라질 수 있다. 현재 검출과 전파한 마스크를 IoU로 연결해 ID를 유지한다.</p>
+<p>매칭되지 않은 검출은 새 트랙 후보가 된다. 반복해서 매칭에 실패하면 신뢰도가 낮아진다. 추적기는 주기적으로 신뢰도 높은 검출 마스크를 새 프롬프트로 받아 가림 이후의 오차를 교정한다.</p>
+<h2>3. 학습 방법</h2>
+<p>먼저 Perception Encoder가 이미지와 텍스트를 대응시키도록 사전 학습한다. 이어 대규모 분할 데이터로 검출기를 학습한 뒤, 해당하는 객체가 빠짐없이 표시된 고품질 데이터로 미세 조정한다. 마지막에는 백본을 고정하고 영상 추적기를 학습한다.</p>
+<figure><a href="figures/DataEngine.png" target="_blank" rel="noopener"><img src="figures/DataEngine.png" width="782" height="218" alt="Mask·exhaustivity 검증을 포함한 concept annotation." loading="lazy" decoding="async"></a><figcaption>Figure 5 · Mask·exhaustivity 검증을 포함한 concept annotation. · <a href="https://arxiv.org/html/2511.16719v1#S4.F5">Carion et al., SAM 3</a></figcaption></figure>
+<p>정답에서 빠진 객체는 학습 중 음성 예시로 잘못 취급될 수 있다. 그래서 데이터 구축 과정에서 마스크 하나하나가 정확한지와 이미지 전체에서 누락된 객체가 있는지를 별도로 검증한다. 대화형 학습에서는 놓친 객체를 양성 예시로, 잘못 검출한 객체를 음성 예시로 다시 제공한다.</p>
+<h2>4. 실험 결과</h2>
+<p>표 3은 대상이 있는 이미지에서 정답 박스 하나를 예시로 주고 검출 AP를 측정한다. 예시 하나로 다른 객체를 얼마나 잘 찾는지 평가할 수 있지만 대상이 없는 이미지에서 오검출을 막는 능력은 평가할 수 없다.</p>
+<div class="table-wrap"><table>
 <tr><th>Dataset</th><th>Text</th><th>Exemplar</th><th>Both</th></tr>
 <tr><td>COCO</td><td>58.8</td><td>76.8</td><td>78.1</td></tr>
 <tr><td>LVIS</td><td>54.7</td><td>76.0</td><td>78.4</td></tr>
-<tr><td>ODinW13</td><td>63.1</td><td>82.2</td><td>81.8</td></tr></table></div><ul>
-<li>표 6 · SA-37 이미지 mIoU. 한 번 클릭하면 SAM 2.1-L이, 세 번과 다섯 번은 SAM 3가 앞선다.</li></ul><div class="table-wrap"><table>
+<tr><td>ODinW13</td><td>63.1</td><td>82.2</td><td>81.8</td></tr></table></div>
+<p>존재 판별 헤드를 추가하면 이미지 단위 인식은 개선되고 위치 정확도는 소폭 떨어진다. 따라서 종합 점수 상승을 마스크 자체의 개선으로 해석하기 어렵다.</p>
+<div class="table-wrap"><table>
+<tr><th>Presence</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
+<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
+<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr></table></div>
+<p>어려운 음성 예시도 비슷한 오류를 겨냥한다. 노란 버스 사진에 ‘빨간 버스’라는 문구를 주면 명사뿐 아니라 수식어도 구분해야 한다. 이런 예시를 처음 학습에 포함했을 때 개선 폭이 가장 크다.</p>
+<div class="table-wrap"><table><caption>Table 8 · SA-Co/Gold</caption><tr><th>이미지당 어려운 음성 예시</th><th>0</th><th>5</th><th>15</th><th>30</th></tr><tr><td>cgF1</td><td>28.3</td><td>39.4</td><td>41.8</td><td>43.0</td></tr></table></div>
+<h3>대화형 분할과 영상 추적</h3>
+<p>기존 시각 프롬프트 벤치마크를 보면 개념 인식과 분할 자체의 개선을 구분할 수 있다. 첫 클릭의 분할 정확도는 SAM 2.1과 SAM 3가 비슷하다. 반면 추적 오차가 누적되기 쉬운 긴 영상에서는 차이가 더 뚜렷하다.</p>
+<div class="table-wrap"><table><caption>SA-37 · mIoU</caption>
 <tr><th>Model</th><th>1 click</th><th>3 clicks</th><th>5 clicks</th><th>FPS</th></tr>
 <tr><td>SAM-H</td><td>58.5</td><td>77.0</td><td>82.1</td><td>41.0</td></tr>
 <tr><td>SAM 2.1-L</td><td>66.4</td><td>80.3</td><td>84.3</td><td>93.0</td></tr>
-<tr><td>SAM 3</td><td>66.1</td><td>81.3</td><td>85.1</td><td>43.5</td></tr></table></div><ul>
-<li>표 5 · 영상 J&amp;F는 장기 추적 데이터셋 LVOSv2에서 가장 크게 개선된다(+8.9).</li></ul><div class="table-wrap"><table>
+<tr><td>SAM 3</td><td>66.1</td><td>81.3</td><td>85.1</td><td>43.5</td></tr></table></div>
+<div class="table-wrap"><table><caption>Video object segmentation · J&amp;F</caption>
 <tr><th>Model</th><th>DAVIS17</th><th>LVOSv2</th><th>SA-V test</th><th>MOSEv1</th><th>YT-VOS19</th></tr>
 <tr><td>SAM 2.1-L</td><td>90.7</td><td>79.6</td><td>78.4</td><td>77.9</td><td>89.3</td></tr>
 <tr><td>SAM 3</td><td>92.2</td><td>88.5</td><td>84.4</td><td>78.4</td><td>89.7</td></tr></table></div>
-<h2>8. SAM 3 Agent</h2><ul>
-<li>멀티모달 모델이 요청을 개념별로 나누고 SAM 3 결과를 검증해 재시도한다. 비 오는 날 쓰는 물건이라면 우산과 비옷을 각각 찾는다.</li>
-<li>ReasonSeg 테스트 gIoU는 Qwen2.5-VL 7B에서 63.0, 72B에서 70.8, Gemini 2.5 Pro에서 74.0이다(표 7).</li></ul>
-<h2>9. 세포 분할과 공동 분할</h2><ul>
-<li>부록 E에서 PanNuke는 SA-Co/EXT 학습과 SA-Co/Bio 평가에 모두 등장한다. 학습에서 본 도메인이며 Bio의 pmF1 55.4는 여러 데이터셋의 종합 결과다.</li>
-<li>핵 하나를 박스로 지정하면 같은 이미지 안에서 찾을 개념이 주어진다. In-context 분할은 보통 별도 참조 이미지와 마스크를 쓴다. 비지도 공동 분할에서는 이미지 간 공통점도 추론해야 한다.</li></ul>
-<hr>
-<h2 class="questions" lang="en">My Questions</h2>
-<details><summary>Presence head가 잘못 그린 마스크도 고칠까?</summary>
-<div class="table-wrap"><table><caption>Table 8a · SA-Co/Gold</caption>
-<tr><th>Head</th><th>IL-MCC</th><th>pmF1</th><th>cgF1</th></tr>
-<tr><td>Off</td><td>0.77</td><td>65.4</td><td>50.7</td></tr>
-<tr><td>On</td><td>0.82</td><td>63.4</td><td>52.2</td></tr>
-</table></div>
-<ul>
-<li>이미지 단위 판별은 0.05 오르고 위치 성능은 2.0점 떨어졌다. 종합 점수 개선은 없는 개념을 더 잘 걸러낸 효과다. 이 헤드는 점수를 조절하며 마스크 픽셀은 그대로 둔다.</li>
-</ul></details><details><summary>PCS에서 앞선 백본이 낯선 세포 유형도 더 잘 매칭할까?</summary><div class="table-wrap"><table><caption>표 10 · 인코더 비교</caption>
+<h2>5. 적용 범위와 한계</h2>
+<p>SAM 3 Agent에서는 멀티모달 모델이 요청을 개념별로 나누고 SAM 3 결과를 검증해 재시도한다. 비 오는 날 쓰는 물건이라면 우산과 비옷을 각각 찾는다.</p>
+<p>에이전트의 추론은 분할 모델 외부에서 이루어진다. 따라서 언어 모델이 요청을 검출기가 인식할 수 있는 개념으로 바꾸는 능력에 영향을 받는다. 미세한 차이를 구분해야 하는 도메인에서는 시각 인코더 자체가 필요한 범주를 구별할 수 있는지도 따로 검증해야 한다.</p>
+<div class="table-wrap"><table><caption>표 10 · 인코더 비교</caption>
 <tr><th>Encoder</th><th>SA-Co/Gold cgF1</th><th>COCO-O AP</th></tr>
 <tr><td>PE-L+ · aligned</td><td>43.2</td><td>42.5</td></tr>
 <tr><td>PE-L+ · DistilRoBERTa</td><td>38.1</td><td>39.6</td></tr>
 <tr><td>DINOv2-L · DistilRoBERTa</td><td>35.3</td><td>31.9</td></tr>
-</table></div><ul>
-<li>PE와 DINOv2 비교는 언어를 사용하는 개념 분할 실험이다. 시각적 매칭을 판단하려면 학습에서 제외한 세포 유형으로 따로 평가해야 한다.</li></ul></details>
-<details><summary>텍스트 없이도 동작한다면 공동 분할에서 남은 문제는?</summary><div class="table-wrap"><table><caption>분할 기준은 어디에서 오나?</caption>
+</table></div>
+<p>부록 E에서 PanNuke는 SA-Co/EXT 학습과 SA-Co/Bio 평가에 모두 등장한다. 학습에서 본 도메인이며 Bio의 pmF1 55.4는 여러 데이터셋의 종합 결과다.</p>
+<p>핵 하나를 박스로 지정하면 같은 이미지 안에서 찾을 개념이 주어진다. In-context 분할은 보통 별도 참조 이미지와 마스크를 쓴다. 비지도 공동 분할에서는 이미지 간 공통점도 추론해야 한다.</p>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>두 이미지에 공통으로 나타나는 대상을 예시 없이 발견할 수 있을까?</summary><div class="table-wrap"><table><caption>분할 기준은 어디에서 오나?</caption>
 <tr><th>방법</th><th>대상 지정</th></tr>
 <tr><td>SAM 3 PCS</td><td>입력의 예시 또는 텍스트</td></tr>
 <tr><td><a href="/blog/sayd/">SAYD</a></td><td>다른 참조 이미지의 마스크</td></tr>
 <tr><td>비지도 공동 분할</td><td>여러 이미지에서 공통 구조 추론</td></tr>
 </table></div><ul>
-<li>예시를 제거한 뒤 여러 이미지에서 공통 범주를 찾는지, 정보를 양방향으로 주고받으면 양쪽 마스크가 모두 개선되는지 검증할 수 있다. 아직 실험이 필요한 가설이다.</li></ul></details></section>
+<li>SAM 3는 시각 예시만 쓰더라도 찾을 개념을 외부에서 지정해 줘야 한다. 예시 없이 공통 대상을 찾으려면 별도의 학습 신호가 필요하다. 양방향 매칭을 검증하려면 특징을 주고받기 전후에 양쪽 마스크가 모두 개선되는지, 공통 객체가 없는 쌍도 구별하는지 평가할 수 있다. 논문에서 평가한 설정은 아니다.</li></ul></details>
+</section>
 <div class="resources"><a href="https://arxiv.org/abs/2511.16719">Paper</a><a href="https://github.com/facebookresearch/sam3">Official code</a><a href="/blog/sam2/">SAM 2 review →</a><a href="/blog/">All posts</a></div>
 </article></main><footer>© 2026 Byeongju Woo</footer></body></html>
