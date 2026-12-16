@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" width="720" height="360" font-family="Arial, Apple SD Gothic Neo, sans-serif">
+<rect x="0" y="0" width="720" height="360" rx="0" fill="#f7f9fc"/><text x="185" y="40" font-size="24" font-weight="600" fill="#17283d" text-anchor="middle">참조 마스크</text><text x="548" y="40" font-size="24" font-weight="600" fill="#17283d" text-anchor="middle">클래스별 대표 벡터</text><g transform="translate(18 88) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><g transform="translate(80 87) scale(1.08)"><path fill="#09936c" d="M-5 0l2-33 -15-15 5-2 12 10 6-21 4 3-4 25 14-13 2 5-16 17 1 24Z"/><path fill="#09936c" d="M-32-33Q-50-35-39-50Q-39-62-22-61Q-14-80 8-70Q23-73 29-58Q49-54 38-39Q33-29 12-33Q2-27-12-34Z"/></g>
+</g>
+<text x="60" y="158" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R1</text><g transform="translate(108 88) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><g transform="translate(151 68) scale(0.78)"><path fill="#09936c" d="M-5 0l2-33 -15-15 5-2 12 10 6-21 4 3-4 25 14-13 2 5-16 17 1 24Z"/><path fill="#09936c" d="M-32-33Q-50-35-39-50Q-39-62-22-61Q-14-80 8-70Q23-73 29-58Q49-54 38-39Q33-29 12-33Q2-27-12-34Z"/></g>
+</g>
+<text x="150" y="158" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R2</text><g transform="translate(198 88) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><g transform="translate(112 92) scale(1.19)"><path fill="#09936c" d="M-5 0l2-33 -15-15 5-2 12 10 6-21 4 3-4 25 14-13 2 5-16 17 1 24Z"/><path fill="#09936c" d="M-32-33Q-50-35-39-50Q-39-62-22-61Q-14-80 8-70Q23-73 29-58Q49-54 38-39Q33-29 12-33Q2-27-12-34Z"/></g>
+</g>
+<text x="240" y="158" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R4</text><g transform="translate(288 88) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><g transform="translate(49 66) scale(0.8)"><path fill="#09936c" d="M-5 0l2-33 -15-15 5-2 12 10 6-21 4 3-4 25 14-13 2 5-16 17 1 24Z"/><path fill="#09936c" d="M-32-33Q-50-35-39-50Q-39-62-22-61Q-14-80 8-70Q23-73 29-58Q49-54 38-39Q33-29 12-33Q2-27-12-34Z"/></g>
+</g>
+<text x="330" y="158" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R5</text><path d="M384 110h54m-10 -9 10 9 -10 9" fill="none" stroke="#8392a6" stroke-width="4" stroke-linejoin="round"/><text x="558" y="91" font-size="26" font-weight="600" fill="#09936c" text-anchor="middle">나무</text><g opacity="0.53"><rect x="456" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.97"><rect x="482" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.64"><rect x="508" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.31"><rect x="534" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.8600000000000001"><rect x="560" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.42000000000000004"><rect x="586" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.75"><rect x="612" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<g opacity="0.42000000000000004"><rect x="638" y="108" width="23" height="43" rx="3" fill="#09936c"/></g>
+<text x="558" y="182" font-size="22" font-weight="600" fill="#17283d" text-anchor="middle">1열</text><g transform="translate(63 243) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><path fill="#287be3" d="M0 67Q56 68 106 74T200 70V100H0Z"/></g>
+<text x="105" y="313" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R2</text><g transform="translate(153 243) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><path fill="#287be3" d="M0 73Q56 68 106 70T200 70V100H0Z"/></g>
+<text x="195" y="313" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R3</text><g transform="translate(243 243) scale(0.42)"><rect x="0" y="0" width="200" height="100" rx="6" fill="#172437"/><path fill="#287be3" d="M0 85Q56 68 106 62T200 70V100H0Z"/></g>
+<text x="285" y="313" font-size="21" font-weight="600" fill="#17283d" text-anchor="middle">R5</text><path d="M384 265h54m-10 -9 10 9 -10 9" fill="none" stroke="#8392a6" stroke-width="4" stroke-linejoin="round"/><text x="558" y="246" font-size="26" font-weight="600" fill="#287be3" text-anchor="middle">물</text><g opacity="0.97"><rect x="456" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.42000000000000004"><rect x="482" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.8600000000000001"><rect x="508" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.53"><rect x="534" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.31"><rect x="560" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.8600000000000001"><rect x="586" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.42000000000000004"><rect x="612" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<g opacity="0.75"><rect x="638" y="263" width="23" height="43" rx="3" fill="#287be3"/></g>
+<text x="558" y="337" font-size="22" font-weight="600" fill="#17283d" text-anchor="middle">2열</text></svg>

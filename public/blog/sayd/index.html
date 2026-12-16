@@ -26,29 +26,17 @@
 <p>Adding a fourth class adds one column to the score matrix. Reusing the same query features and mask vectors preserves the candidate shapes. Which masks survive classification can still change.</p>
 <p>This explains the bird example above. The decoder can propose the whole bird and several overlapping parts in the same pass. A different set of reference masks changes which proposals receive high scores. The ability to switch granularity therefore depends on the candidate set already containing the relevant parts.</p>
 <h2>3. Training</h2>
-<h3>What is labeled in each image?</h3>
 <p>SAYD reuses 910,000 images and 11.46 million masks from 12 public datasets. The authors describe the training annotations as <strong>panoptic</strong> in <a href="https://arxiv.org/pdf/2611.29896#page=18">Table 9</a>. COCO and ADE20K cover scenes, while CIHP and PartImageNet supply finer regions such as body or object parts.</p>
-<p>Imagine two zebras standing in water. A semantic map tells us which pixels belong to “zebra” or “water.” A panoptic map also separates zebra A from zebra B. Each segment has a mask and a category ID. The two zebras supply two mask targets but share one category. The instance IDs are local to this image.</p>
-<h3>How one training episode is built</h3>
-<ol>
-<li><strong>Draw six images from one dataset.</strong> Pick a random query and five other random images as references. Five is a training setting. The sampler does not search for the same animal or require every query class to appear in the references.</li>
-<li><strong>Build the class list from the references.</strong> Group labeled regions by category ID across the five images. Pool the image features inside each group to form one prototype per class. The dataset supplies the meaning of each ID. The model never has to encode the word “zebra.”</li>
-<li><strong>Predict from the query image.</strong> The decoder proposes 200 masks without seeing the query annotations. During training, Hungarian matching assigns predictions to ground-truth segments within this image. The category ID of each matched segment then tells us which reference column, if any, should score high.</li>
-</ol>
-<p>These are two different correspondences. Geometry helps match a prediction to a region <em>within</em> the query. Shared category IDs connect regions <em>across</em> images. Drawing all six images from one dataset keeps those IDs consistent.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="Training domains and held-out tasks share the same image–mask interface."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · Training domains and held-out tasks share the same image–mask interface.</figcaption></figure>
-<h3>Ignota: what does each entry in [1, 0] mean?</h3>
-<p>Suppose the five references show only <strong>tree</strong> and <strong>water</strong>, in that column order. The query contains a tree and two zebras on dry land. Each of the 200 mask candidates gets two yes/no questions. Does it depict a tree? Does it depict water? The answers form one row of a 200 × 2 training target matrix.</p>
-<div class="table-wrap"><table>
-<caption>Illustrative training targets · 1 means yes, 0 means no</caption>
-<tr><th>Candidate matched to</th><th>Tree?</th><th>Water?</th><th>Target row</th></tr>
-<tr><td>Tree</td><td>1</td><td>0</td><td>[1, 0]</td></tr>
-<tr><td>Zebra A</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-<tr><td>Zebra B</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-<tr><td>No matching segment</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-</table></div>
-<p><strong>Reference only.</strong> Water has a prototype, yet every entry in its column is zero. The model should predict no water in this query. If a pond were visible and labeled, its matched candidate would have target [0, 1].</p>
-<p><strong>Query only.</strong> Both zebras have annotated masks, yet neither has a reference column. This is what the paper calls <em>ignota</em>. An unmatched candidate also gets two zeros, but for a different reason: it has no assigned segment. Add a labeled zebra as the third reference class and both zebra targets become [0, 0, 1], even though their spatial masks remain distinct.</p>
+<h3>1) Draw five references and one query</h3>
+<figure><a href="figures/episode-1-en.svg" target="_blank" rel="noopener"><img src="figures/episode-1-en.svg" width="720" height="556" loading="lazy" alt="Five references show trees or water. Only the query contains two zebras. Each image sits above its panoptic mask."></a><figcaption>Top of each pair: image. Bottom: panoptic mask, simplified to three classes. Orange and purple mark two instances of one class. All six images are sampled at random. Five references are fixed by the training setup, with no requirement to cover every query class.</figcaption></figure>
+<h3>2) Pool the labeled regions by class</h3>
+<figure><a href="figures/episode-2-en.svg" target="_blank" rel="noopener"><img src="figures/episode-2-en.svg" width="720" height="360" loading="lazy" alt="R1, R2, R4 and R5 supply tree features. R2, R3 and R5 supply water features."></a><figcaption>Follow R2 into both rows. Its tree mask selects tree features and its water mask selects water features. SAYD groups features by category ID and averages them within each class. Five images yield two prototypes. The class names are for the reader.</figcaption></figure>
+<h3>3) Match query masks and fill in the target rows</h3>
+<figure><a href="figures/episode-3-en.svg" target="_blank" rel="noopener"><img src="figures/episode-3-en.svg" width="720" height="563" loading="lazy" alt="A tree has target [1, 0]. Separate masks for zebras A and B both have target [0, 0]."></a><figcaption>The decoder sees only the image on the left. Hungarian matching pairs its 200 proposals with the annotations on the right for the loss. Three matches are shown. Read across each row. Is it a tree? Is it water? A 1 means yes. The water column stays empty because the query has no water.</figcaption></figure>
+<h3>Ignota · What if we add a zebra to the references?</h3>
+<figure><a href="figures/episode-4-en.svg" target="_blank" rel="noopener"><img src="figures/episode-4-en.svg" width="720" height="586" loading="lazy" alt="Without a zebra prototype both zebras are rejected. With it each gets a third positive entry and retains its own mask."></a><figcaption>Top: selected reference masks. Bottom: desired output for the same query. On the left, both zebras are <em>ignota</em> because no reference defines their class. On the right, one labeled example adds a third column for both animals. Their instance masks stay separate.</figcaption></figure>
+<p>An unmatched proposal also receives [0, 0] on the left. Unlike A and B, it has no assigned ground-truth segment.</p>
 <p><strong>Training.</strong> Each entry is a binary label for an entire candidate mask. A softmax over just tree and water would split 100% of the probability between them. Independent sigmoid outputs with binary cross-entropy (BCE) penalize either score being high on a zebra. This teaches rejection without adding a catch-all class. Focal and Dice losses supervise the spatial mask. The total loss is 20 × classification BCE + 2 × mask focal loss + Dice loss.</p>
 <p><strong>Inference.</strong> Now there are no target rows. Suppose the calibrated logits for a candidate are [−0.2, −1.1]. Tree ranks first, but even its sigmoid score is only 0.45. SAYD rejects the candidate if the largest logit is below zero. Otherwise it selects the highest-scoring class. Figure 11 renders rejected regions and background in black.</p>
 <figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="Black regions include background and classes missing from the demonstrations."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · Black regions include background and classes missing from the demonstrations.</figcaption></figure>
@@ -206,29 +194,17 @@
 <p>클래스를 하나 더 주면 점수 행렬에 열이 하나 늘어난다. 같은 쿼리 특징과 마스크 벡터를 쓰므로 후보 모양은 유지된다. 분류를 통과한 최종 마스크 집합은 달라질 수 있다.</p>
 <p>앞의 새 예시도 이 구조로 설명할 수 있다. 디코더는 한 번에 새 전체와 그 안에 겹쳐 있는 여러 부위를 후보로 제시할 수 있다. 참조 마스크가 바뀌면 높은 점수를 받는 후보가 달라진다. 따라서 분할 단위를 바꿀 수 있는 범위는 처음에 어떤 부위까지 후보로 만들어 두었는지에 달려 있다.</p>
 <h2>3. 학습 방법</h2>
-<h3>이미지 한 장에 어떤 정답이 붙어 있나?</h3>
 <p>SAYD는 공개 데이터셋 12개에서 이미지 91만 장과 마스크 1,146만 개를 가져왔다. 저자들은 <a href="https://arxiv.org/pdf/2611.29896#page=18">표 9</a>에서 학습용 주석을 모두 <strong>파놉틱 분할</strong>로 분류한다. COCO와 ADE20K에는 장면 속 사물과 배경 영역이, CIHP와 PartImageNet에는 사람이나 사물의 세부 부위가 표시돼 있다.</p>
-<p>물속에 얼룩말 두 마리가 서 있다고 하자. 의미 분할 지도에서는 어느 픽셀이 얼룩말이고 어느 픽셀이 물인지 알 수 있다. 파놉틱 지도에서는 얼룩말 A와 B도 구별된다. 각 영역에 마스크와 클래스 ID가 붙으므로 두 마리는 서로 다른 마스크 정답을 갖되 ‘얼룩말’이라는 클래스는 공유한다. 개체를 구분하는 번호는 이 이미지 안에서만 의미가 있다.</p>
-<h3>학습 예시 한 세트를 만드는 과정</h3>
-<ol>
-<li><strong>한 데이터셋에서 무작위로 여섯 장을 뽑는다.</strong> 한 장은 쿼리, 나머지 다섯 장은 참조 이미지다. 5장은 학습 전에 정한 값이다. 같은 개체가 찍힌 사진을 찾거나 쿼리에 나오는 클래스가 참조 세트에 모두 들어가도록 고르지 않는다.</li>
-<li><strong>참조 마스크에서 클래스 목록을 만든다.</strong> 다섯 장에 표시된 영역을 클래스 ID별로 묶고, 각 영역 안의 이미지 특징을 평균해 클래스마다 대표 벡터 하나를 만든다. ID가 무슨 뜻인지는 데이터셋의 라벨 정의로 알 수 있다. 모델에 ‘얼룩말’이라는 단어를 입력할 필요는 없다.</li>
-<li><strong>쿼리 이미지만 보고 마스크 후보 200개를 만든다.</strong> 쿼리 정답은 손실을 계산할 때 쓴다. 먼저 헝가리안 매칭으로 쿼리 안에서 예측 후보와 정답 영역을 일대일로 연결한다. 이어서 그 영역의 클래스 ID가 참조 목록에 있는지 찾아 어느 열의 점수를 높일지 결정한다.</li>
-</ol>
-<p>예컨대 쿼리의 두 얼룩말에 각각 어떤 예측 마스크가 대응하는지는 쿼리 안에서 결정한다. 두 마리가 참조 사진 속 얼룩말과 같은 종류인지는 클래스 ID로 판단한다. 여섯 장을 같은 데이터셋에서 뽑는 이유도 이 ID의 의미를 일치시키기 위해서다.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · 학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다.</figcaption></figure>
-<h3>Ignota와 분류 정답 [1, 0]의 의미</h3>
-<p>이번에는 참조 다섯 장에 표시된 클래스가 <strong>나무, 물</strong> 두 개뿐이라고 하자. 쿼리에는 마른 땅 위의 나무 한 그루와 얼룩말 두 마리가 보인다. 마스크 후보 200개에 각각 두 가지를 묻는다. 첫째, 이 영역은 나무인가? 둘째, 이 영역은 물인가? 두 답을 순서대로 적으면 200 × 2 크기의 분류 정답 행렬에서 한 행이 된다.</p>
-<div class="table-wrap"><table>
-<caption>학습 정답 예시 · 맞으면 1, 아니면 0</caption>
-<tr><th>후보에 연결된 정답</th><th>나무인가?</th><th>물인가?</th><th>분류 정답</th></tr>
-<tr><td>나무</td><td>1</td><td>0</td><td>[1, 0]</td></tr>
-<tr><td>얼룩말 A</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-<tr><td>얼룩말 B</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-<tr><td>매칭된 정답 없음</td><td>0</td><td>0</td><td>[0, 0]</td></tr>
-</table></div>
-<p><strong>참조에만 있는 물.</strong> 물의 대표 벡터는 있지만 쿼리에 물이 없으므로 두 번째 열은 전부 0이다. 물을 한 곳도 검출하지 않아야 정답이다. 쿼리에 연못이 있었다면 그 영역에 매칭된 후보의 정답은 [0, 1]이 된다.</p>
-<p><strong>쿼리에만 있는 얼룩말.</strong> 두 마리 모두 정답 마스크가 있지만 참조 목록에는 얼룩말 열이 없다. 논문은 이렇게 이번 참조 세트에서 빠진 쿼리 클래스를 <em>ignota</em>라고 부른다. 어떤 정답에도 매칭되지 않은 후보 역시 [0, 0]이지만, 이쪽은 대응하는 영역 자체가 없다. 참조에 얼룩말을 세 번째 클래스로 추가하면 두 마리의 분류 정답은 모두 [0, 0, 1]로 바뀐다. 두 마리의 공간 마스크는 여전히 서로 다르다.</p>
+<h3>1) 같은 데이터셋에서 참조 5장과 쿼리 1장 뽑기</h3>
+<figure><a href="figures/episode-1-ko.svg" target="_blank" rel="noopener"><img src="figures/episode-1-ko.svg" width="720" height="556" loading="lazy" alt="참조 R1~R5에는 나무와 물이 있고 쿼리에만 얼룩말 두 마리가 있다. 각 그림 아래는 해당 이미지의 파놉틱 마스크다."></a><figcaption>각 칸 위는 이미지, 아래는 파놉틱 정답이다. 설명을 위해 세 클래스만 표시했다. 주황과 보라는 같은 얼룩말 클래스의 서로 다른 개체다. 학습에서는 참조 수를 5장으로 정하고 여섯 장을 무작위로 뽑는다. 쿼리와 같은 클래스가 있는지 미리 확인하지 않는다.</figcaption></figure>
+<h3>2) 참조 마스크에서 같은 클래스끼리 모아 대표 벡터 만들기</h3>
+<figure><a href="figures/episode-2-ko.svg" target="_blank" rel="noopener"><img src="figures/episode-2-ko.svg" width="720" height="360" loading="lazy" alt="나무는 R1·R2·R4·R5에서, 물은 R2·R3·R5에서 모은다."></a><figcaption>R2 한 장을 따라가 보자. 초록 마스크 안의 이미지 특징은 나무에, 파란 마스크 안의 특징은 물에 쓰인다. 같은 클래스 ID끼리 모아 평균하면 참조 5장에서 대표 벡터 2개가 나온다. 모델에 클래스 이름을 입력할 필요는 없다.</figcaption></figure>
+<h3>3) 쿼리 후보와 정답 마스크를 연결하고 분류 정답 채우기</h3>
+<figure><a href="figures/episode-3-ko.svg" target="_blank" rel="noopener"><img src="figures/episode-3-ko.svg" width="720" height="563" loading="lazy" alt="나무는 [1, 0], 얼룩말 A와 B는 각각 [0, 0]이다."></a><figcaption>디코더는 왼쪽 이미지만 보고 후보 200개를 만든다. 학습할 때 오른쪽 정답과 헝가리안 매칭한 결과 중 세 개를 그렸다. 각 행에서 나무면 첫 칸에 1, 물이면 둘째 칸에 1을 쓴다. 쿼리에 물이 없어 둘째 열은 전부 0이다.</figcaption></figure>
+<h3>Ignota · 참조에 얼룩말 한 마리를 추가하면?</h3>
+<figure><a href="figures/episode-4-ko.svg" target="_blank" rel="noopener"><img src="figures/episode-4-ko.svg" width="720" height="586" loading="lazy" alt="얼룩말 참조가 없으면 둘 다 거절된다. 참조를 추가하면 각 마스크의 정답이 [0, 0, 1]로 바뀐다."></a><figcaption>위는 참조 마스크 일부, 아래는 같은 쿼리에서 기대하는 결과다. 왼쪽은 참조에 얼룩말 클래스가 없어 두 마리 모두 <em>ignota</em>다. 오른쪽처럼 한 마리만 예시로 주면 두 마리 모두 세 번째 열이 1이 된다. 개체별 마스크는 그대로 두 개다.</figcaption></figure>
+<p>왼쪽에서 정답에 매칭되지 않은 후보도 [0, 0]을 받는다. 얼룩말 A·B와의 차이는 대응하는 정답 마스크 자체가 없다는 점이다.</p>
 <p><strong>학습할 때.</strong> [1, 0]은 마스크 한 개의 소속을 나타내는 정답이다. 나무와 물 두 열에만 소프트맥스를 적용하면 얼룩말도 두 클래스에 확률 100%를 나눠 줘야 한다. SAYD는 각 열에 시그모이드를 따로 적용하고 이진 교차 엔트로피(BCE)를 계산한다. 얼룩말에 나무나 물 점수를 높게 주면 각각 손실이 커진다. 이렇게 별도의 ‘기타’ 클래스 없이 둘 다 거절하는 법을 배운다. 픽셀 단위 모양은 focal 손실과 Dice 손실로 학습한다. 총손실은 20 × 분류 BCE + 2 × 마스크 focal 손실 + Dice 손실이다.</p>
 <p><strong>추론할 때.</strong> 이제 정답 행은 주어지지 않는다. 한 후보의 보정된 예측 로짓이 [−0.2, −1.1]이라면 나무가 1등이지만 시그모이드를 거친 점수는 약 0.45에 그친다. SAYD는 가장 높은 로짓도 0보다 작으면 그 후보를 버린다. 0 이상이면 최고점 클래스를 선택한다. 그림 11에서는 이렇게 거절한 영역과 배경이 모두 검게 보인다.</p>
 <figure><a href="figures/fig11.png" target="_blank" rel="noopener"><img src="figures/fig11.png" width="1428" height="528" loading="lazy" alt="검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=24">Wang et al. · Fig. 11</a> · 검은 영역에는 배경과 예시에 없던 클래스가 모두 포함된다.</figcaption></figure>
