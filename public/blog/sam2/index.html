@@ -1,164 +1,284 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SAM 2: Segment Anything in Images and Videos · Byeongju Woo</title><meta name="description" content="A concise bilingual paper review of SAM 2, with original paper figures and question-focused technical notes."><link rel="stylesheet" href="/blog/assets/paper-review.css"><script src="/blog/assets/paper-review.js" defer></script></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SAM 2: Segment Anything in Images and Videos · Byeongju Woo</title><meta name="description" content="A concise bilingual paper review of SAM 2, with original paper figures and question-focused technical notes."><link rel="stylesheet" href="/blog/assets/paper-review.css"><script src="/blog/assets/paper-review.js" defer></script><style>caption{text-align:left;font-weight:600;padding-bottom:.6rem}details table{min-width:0}details th,details td{padding:.6rem}details table:has(tr>:nth-child(4)){min-width:450px}</style></head><body>
 <header><div><a href="/blog/"><strong>Byeongju Woo</strong> <span>/ Blog</span></a><nav aria-label="Main navigation"><a href="/">Home</a><a href="/blog/">Posts</a></nav></div></header>
 <main><article><div class="toolbar"><div class="meta"><time datetime="2026-12-15">2026-12-15</time><span class="tag">Paper Review</span></div><div class="language-switch" role="group" aria-label="Article language"><button type="button" data-language="ko" aria-pressed="false" aria-label="한국어">KR</button><button type="button" data-language="en" aria-pressed="true" aria-label="English">EN</button></div></div><h1>SAM 2: Segment Anything in Images and Videos</h1>
 
-<section data-content-language="en" lang="en"><div class="table-wrap"><table><thead>
-<tr><th scope="col"></th><th scope="col">SAM 1</th><th scope="col">SAM 2</th></tr></thead><tbody>
-<tr><td>Task</td><td>Image segmentation</td><td>Image + video segmentation</td></tr>
-<tr><td>Prompt</td><td>Point / box / mask</td><td>Point / box / mask, across frames</td></tr>
-<tr><td>Backbone</td><td>ViT</td><td>Hierarchical Hiera</td></tr>
-<tr><td>Temporal context</td><td>None</td><td>Object-conditioned streaming memory</td></tr>
-<tr><td>Core question</td><td>Which region is this object?</td><td>Where is the same object in the next frame?</td></tr>
-<tr><td>Parameters</td><td>636M (H)</td><td>224.4M (L)</td></tr></tbody></table></div>
+<section data-content-language="en" lang="en">
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A6.T15">Table 15 · Single-image inference on SA-23</a></caption>
+<tr><th>Model</th><th>Params</th><th>1-click mIoU</th><th>5-click mIoU</th><th>FPS</th></tr>
+<tr><td>SAM 1 · ViT-H</td><td>636M</td><td>58.1</td><td>81.3</td><td>21.7</td></tr>
+<tr><td>SAM 2 · Hiera-B+</td><td>80.8M</td><td>61.9</td><td>83.5</td><td>130.1</td></tr>
+<tr><td>SAM 2 · Hiera-L</td><td>224.4M</td><td>63.6</td><td>83.5</td><td>61.4</td></tr>
+</table></div>
+<ul>
+<li><strong>Base+ vs. SAM 1.</strong> About one-eighth the parameters, 6× the image throughput and a 3.8-point gain after one click. All three models segment each frame independently in this test.</li>
+<li><strong>Large vs. Base+.</strong> Large gains 1.7 points on the first click. After five clicks they tie, while Base+ processes more than twice as many images per second.</li>
+</ul>
+<h2>1. From a click to a track</h2>
+<figure><a href="figures/pvs_task_3.png" target="_blank" rel="noopener"><img src="figures/pvs_task_3.png" width="2033" height="736" alt="Initial selection, propagation, and corrective interaction." loading="lazy" decoding="async"></a><figcaption>Figure 2 · Initial selection, propagation, and corrective interaction. · <a href="https://arxiv.org/html/2408.00714v2#S3.F2">Ravi et al., SAM 2</a></figcaption></figure>
+<ul>
+<li>In Figure 2, the target is the tongue. A click tells SAM which region to segment in frame 1. The same coordinates in frame 20 might land on a tooth or the background.</li>
+<li>Running SAM on every frame leaves two decisions to the user. Where did the target move? When the mouth closes, should the mask disappear?</li>
+<li>A two-model pipeline uses SAM for the first mask and a video object segmentation model such as Cutie for propagation. An inaccurate first mask becomes the tracker’s reference.</li>
+<li>SAM 2 trains selection, propagation and correction together. A point, box or mask on any frame identifies the target. The sequence of visible masks for that target is a <strong>masklet</strong>.</li>
+</ul>
 <figure><a href="figures/teaser_ai.png" target="_blank" rel="noopener"><img src="figures/teaser_ai.png" width="2034" height="676" alt="Task, model, and SA-V data overview." loading="lazy" decoding="async"></a><figcaption>Figure 1 · Task, model, and SA-V data overview. · <a href="https://arxiv.org/html/2408.00714v2#S1.F1">Ravi et al., SAM 2</a></figcaption></figure>
-<h2>1. Why extend SAM to video?</h2><ul>
-<li>Independent masks lose identity when objects cross or disappear behind one another.</li>
-<li>SAM 2 combines interactive selection and propagation. A masklet links one object’s masks over time.</li></ul>
-<h2>2. How one frame updates the next</h2>
-<figure><a href="figures/sam-v-model_20240715.png" target="_blank" rel="noopener"><img src="figures/sam-v-model_20240715.png" width="2045" height="516" alt="Streaming memory, attention, and mask decoding." loading="lazy" decoding="async"></a><figcaption>Figure 3 · Streaming memory, attention, and mask decoding. · <a href="https://arxiv.org/html/2408.00714v2#S4.F3">Ravi et al., SAM 2</a></figcaption></figure><ul>
-<li>MAE-pretrained Hiera extracts features at several scales. High-resolution skip connections supply boundary detail to the mask decoder.</li>
-<li>Current image tokens attend to recent appearances, prompted reference frames and object pointers derived from decoder tokens.</li>
-<li>The decoder predicts a mask and visibility. The memory encoder fuses the downsampled mask with image features for the next step.</li></ul>
-<figure><a href="figures/pvs_task_3.png" target="_blank" rel="noopener"><img src="figures/pvs_task_3.png" width="2033" height="736" alt="Initial selection, propagation, and corrective interaction." loading="lazy" decoding="async"></a><figcaption>Figure 2 · Initial selection, propagation, and corrective interaction. · <a href="https://arxiv.org/html/2408.00714v2#S3.F2">Ravi et al., SAM 2</a></figcaption></figure><ul>
-<li>A correction on any frame can restart propagation. A single image uses an empty memory bank.</li></ul>
-<h2>3. Training and SA-V</h2><ul>
-<li>Joint training mixes still images with eight-frame clips and simulates initial prompts and corrective clicks. A later fine-tuning stage uses 16 frames.</li>
-<li>Annotation evolved from per-frame SAM to SAM with mask propagation, then interactive SAM 2. The final workflow was 8.4× faster than the first.</li>
-<li>SA-V spans 50.9K videos, 642.6K masklets and 35.5M masks.</li></ul>
-<h2>4. SAM 2.1 checkpoints</h2><div class="table-wrap"><table>
-<tr><th>Hiera</th><th>Params</th><th>FPS</th><th>SA-V J&amp;F</th></tr>
-<tr><td>Tiny</td><td>38.9M</td><td>91.2</td><td>76.5</td></tr>
-<tr><td>Small</td><td>46M</td><td>84.8</td><td>76.6</td></tr>
-<tr><td>Base+</td><td>80.8M</td><td>64.1</td><td>78.2</td></tr>
-<tr><td>Large</td><td>224.4M</td><td>39.5</td><td>79.5</td></tr></table></div><ul>
-<li>Official A100 video timings. Base+ delivers 1.6× Large’s throughput at a cost of 1.3 J&amp;F points.</li></ul>
-<h2>5. Video and image results</h2><ul>
-<li>Table 4 · Mean J&amp;F across 17 video datasets by first-frame prompt.</li></ul><div class="table-wrap"><table>
-<tr><th>Method</th><th>1 click</th><th>3 clicks</th><th>GT mask</th></tr>
-<tr><td>SAM + XMem++</td><td>56.9</td><td>68.4</td><td>72.7</td></tr>
-<tr><td>SAM + Cutie</td><td>56.7</td><td>70.1</td><td>74.1</td></tr>
-<tr><td>SAM 2</td><td>64.7</td><td>75.3</td><td>79.3</td></tr></table></div><ul>
-<li>One click gains 8.0 points over SAM + Cutie. In a separate interactive test, SAM 2 needed about one-third as many interactions.</li>
-<li>Table 5 · SA-23 image evaluation, with video frames treated as independent images.</li></ul><div class="table-wrap"><table><thead>
-<tr><th scope="col">Model / data</th><th scope="col">SA-23 · 1-click mIoU</th><th scope="col">FPS</th></tr></thead><tbody>
-<tr><td>SAM / SA-1B</td><td>58.1</td><td>21.7</td></tr>
-<tr><td>SAM 2 / SA-1B</td><td>58.9</td><td>130.1</td></tr>
-<tr><td>SAM 2 / mixed data</td><td>61.9</td><td>130.1</td></tr></tbody></table></div>
+<h2>2. What changed inside SAM?</h2>
+<div class="table-wrap"><table><caption>Architecture</caption>
+<tr><th>Stage</th><th>SAM 1</th><th>SAM 2</th></tr>
+<tr><td>Image encoder</td><td>ViT · single output scale</td><td>Hiera · multiscale features</td></tr>
+<tr><td>Target selection</td><td>Spatial prompt</td><td>Prompt or object memory or both</td></tr>
+<tr><td>Decoder</td><td>Mask candidates + quality</td><td>Also predicts visibility and supplies object pointers</td></tr>
+<tr><td>Across frames</td><td>None built in</td><td>Read memory → predict → write memory</td></tr>
+</table></div>
+<figure><a href="figures/sam-v-model_20240715.png" target="_blank" rel="noopener"><img src="figures/sam-v-model_20240715.png" width="2045" height="516" alt="Streaming memory, attention, and mask decoding." loading="lazy" decoding="async"></a><figcaption>Figure 3 · Streaming memory, attention, and mask decoding. · <a href="https://arxiv.org/html/2408.00714v2#S4.F3">Ravi et al., SAM 2</a></figcaption></figure>
+<h2>3. Following one object through the model</h2>
+<h3>Frame 0 · Select the target</h3>
+<ul>
+<li>The MAE-pretrained Hiera encoder builds a feature pyramid. For a 1024 × 1024 input, the main map is 64 × 64. The decoder also receives 128 × 128 and 256 × 256 features to recover fine boundaries.</li>
+<li>With no history, the standard 2.1 configuration adds a learned no-memory embedding. The prompt encoder embeds the click location and its positive or negative label.</li>
+<li>A single point may indicate a part or the whole object. The decoder proposes multiple masks and predicts their IoU. The selected mask determines which object enters memory.</li>
+</ul>
+<h3>Write · Separate location from identity</h3>
+<ul>
+<li><strong>Spatial memory.</strong> Downsample the mask with strided convolutions, add it to projected image features, fuse them with convolutional blocks and compress to 64 channels. The image features here come from the backbone before memory attention.</li>
+<li><strong>Object pointer.</strong> Project the decoder token associated with the selected mask into a compact vector. It summarizes the object without carrying a full spatial grid.</li>
+</ul>
+<h3>Frame 1 onward · Read, predict and update</h3>
+<ul>
+<li>Encode the new frame once. Each location queries stored features across space and time, so a moving tongue can match a different location in an earlier frame.</li>
+<li>The decoder uses the updated features to predict the next mask without a new click. A visibility head can suppress the mask when the target disappears. The prediction feeds the next memory write.</li>
+<li>For two targets, share the frame encoder and keep separate object memories. The same frame can yield a tongue mask in one pass and a tooth mask in another.</li>
+</ul>
+<div class="resources"><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/sam2_base.py">sam2_base.py</a><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_encoder.py">memory_encoder.py</a><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_attention.py">memory_attention.py</a></div>
+<h2>4. Learning to recover from mistakes</h2>
+<ul>
+<li>A still-image mask teaches the boundary of a visible region. A video masklet links the same region across changes in pose, lighting and visibility. SA-V supplies this supervision for objects and their parts.</li>
+<li>After SA-1B pretraining, training mixes images with eight-frame clips. The model predicts masks, stores its predictions and receives simulated correction clicks where predictions disagree with the labels.</li>
+<li>A later stage uses 16 frames. Longer clips expose the model to more steps in which a previous mistake can affect the next prediction.</li>
+</ul>
+<h2>5. SAM 2 and SAM 2.1</h2>
+<ul>
+<li>SAM 2.1 is the updated checkpoint family released on September 29, 2024. Tiny through Large denote capacity. The version number identifies the release. The revised paper calls the 2.1 models “SAM 2” throughout.</li>
+<li>In the Large configuration, 2.1 adds signed temporal offsets to object pointers and a learned spatial embedding for absent objects. These encode when a reference came from and whether its target was visible.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://github.com/facebookresearch/sam2#model-description">Official video benchmarks · J&amp;F</a></caption>
+<tr><th>Checkpoint</th><th>Params</th><th>SA-V test</th><th>MOSE val</th><th>LVOS v2</th></tr>
+<tr><td>SAM 2 Large</td><td>224.4M</td><td>76.0</td><td>74.6</td><td>79.8</td></tr>
+<tr><td>SAM 2.1 Large</td><td>224.4M</td><td>79.5</td><td>74.6</td><td>80.6</td></tr>
+</table></div>
+<ul>
+<li>At the same size, SA-V improves by 3.5 points and MOSE stays flat. This comparison measures the whole release. It cannot isolate either configuration change.</li>
+</ul>
+<h2>6. How much does propagation improve?</h2>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#S6.T4">Table 4 · Mean J&amp;F on 17 video datasets</a></caption>
+<tr><th>Method</th><th>1 click</th><th>3 clicks</th><th>5 clicks</th><th>Box</th><th>GT mask</th></tr>
+<tr><td>SAM + XMem++</td><td>56.9</td><td>68.4</td><td>70.6</td><td>67.6</td><td>72.7</td></tr>
+<tr><td>SAM + Cutie</td><td>56.7</td><td>70.1</td><td>72.2</td><td>69.4</td><td>74.1</td></tr>
+<tr><td>SAM 2 B+</td><td>64.7</td><td>75.3</td><td>77.6</td><td>74.4</td><td>79.3</td></tr>
+</table></div>
+<ul>
+<li>J measures region overlap and F measures boundary accuracy. Each column changes the first-frame input. SAM 1 needs an external tracker to produce masks for the rest of the video.</li>
+<li>One click gives SAM 2 an 8.0-point lead over SAM + Cutie. Starting both from the ground-truth mask still leaves a 5.2-point gap. Better first-frame selection alone cannot explain the gain.</li>
+</ul>
 <hr>
-<details><summary>Why does a smaller SAM 2 beat SAM on images? What do the ablations isolate?</summary><ul>
-<li><strong>Separate architecture from data.</strong> Same-data comparison: SAM 2 improves accuracy slightly while substantially increasing throughput.</li>
-<li><strong>Hiera:</strong> a more efficient hierarchical image encoder; parameter count alone does not determine quality.</li>
-<li><strong>Mixed training:</strong> image + video data further improve accuracy. This does not mean video data always outperform image data.</li>
-<li><strong>Image inference:</strong> no historical video memory. Improvements come from the trained model, not extra frames at inference.</li></ul><ul>
-<li><a href="https://arxiv.org/html/2408.00714v2#S6.SS3">Table 5</a>: paper-specific benchmark settings; not a cross-hardware speed comparison.</li>
-<li>Data-mix ablations: adding SA-1B also helps image segmentation. Architecture and data both matter.</li></ul><ul>
-<li>SA-23 rises by 0.8 with the same data and another 3.0 with mixed training. On the still-image subset alone, both SA-1B models score 60.8. Table 7 holds training steps and batch size fixed.</li></ul></details>
-<details><summary>Is the current frame Q? How many blocks, what shapes, and how long does K/V get?</summary><ul>
-<li><strong>Q = current-frame features; K/V = selected memories.</strong></li>
-<li>Each block: self-attention → memory cross-attention → FFN; residual updates preserve the current-frame feature stream.</li>
-<li>Shapes below follow the official SAM 2.1 Hiera-L configuration; batch dimension omitted.</li></ul><div class="table-wrap"><table><thead>
-<tr><th scope="col">Component</th><th scope="col">Shape / setting</th></tr></thead><tbody>
-<tr><td>Input</td><td>1024 × 1024</td></tr>
-<tr><td>Current features</td><td>64 × 64 × 256 → 4096 × 256</td></tr>
-<tr><td>Spatial memory / frame</td><td>64 × 64 × 64 → 4096 × 64</td></tr>
-<tr><td>Memory attention</td><td>4 blocks · model dimension 256</td></tr>
-<tr><td>Output</td><td>4096 × 256 → 64 × 64 × 256</td></tr></tbody></table></div><ul>
-<li>Memory channels are projected inside attention; 64-channel memory is not directly dotted with an unprojected 256-channel query.</li>
-<li><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/configs/sam2.1/sam2.1_hiera_l.yaml">Configuration</a> · <a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_attention.py">Attention implementation</a></li></ul><ul>
-<li><strong>Not all past frames are attended to.</strong> With one initial prompted frame and <code>num_maskmem=7</code>: one conditioning frame + up to six recent non-conditioning frames.</li>
-<li><strong>Object pointers:</strong> compact object-level tokens also enter memory attention.</li>
-<li><strong>Exception:</strong> additional prompted frames are handled separately. Default <code>max_cond_frames_in_attn=-1</code> does not cap their count.</li>
-<li><strong>Attention length ≠ session storage.</strong> Stored frames and predictions can grow even when the selected attention window stays bounded.</li></ul><ul>
-<li>Seven spatial maps give 7 × 4,096 = 28,672 tokens before adding pointers. The output still has 4,096 positions.</li></ul></details>
-<details><summary>Can one click drive the whole video? How does the prompt enter memory?</summary><ul>
-<li><strong>Yes:</strong> an initial click can initialize propagation without new prompts in every frame.</li>
-<li><strong>Memory = image features + predicted mask encoding.</strong> It is object-conditioned, not a raw copy of the image features.</li>
-<li>The mask depends on the initial prompt; memory therefore carries prompt information indirectly.</li>
-<li>Memory provides context through attention; it is not a point/box passed through the prompt encoder.</li></ul></details>
-<details><summary>What happens when memory conflicts with the current frame?</summary><ul>
-<li><strong>No explicit arbitration rule.</strong> Learned attention and decoding combine historical evidence with current observations.</li>
-<li><strong>Failure cases:</strong> occlusion, abrupt appearance changes, and similar-looking instances can produce drift or identity switches.</li>
-<li><strong>Feedback risk:</strong> an incorrect mask can be written into memory and affect later predictions.</li>
-<li><strong>Correction:</strong> add a prompt on a problematic frame; visibility prediction does not guarantee identity preservation.</li>
-<li><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/sam2_base.py">Code: memory selection, encoding, and tracking</a></li></ul></details></section>
-<section data-content-language="ko" lang="ko" hidden><div class="table-wrap"><table><thead>
-<tr><th scope="col"></th><th scope="col">SAM 1</th><th scope="col">SAM 2</th></tr></thead><tbody>
-<tr><td>태스크</td><td>이미지 분할</td><td>이미지·영상 분할</td></tr>
-<tr><td>Prompt</td><td>점·박스·마스크</td><td>점·박스·마스크로 여러 프레임에서 지정</td></tr>
-<tr><td>Backbone</td><td>ViT</td><td>Hierarchical Hiera</td></tr>
-<tr><td>시간 문맥</td><td>없음</td><td>객체별 스트리밍 메모리</td></tr>
-<tr><td>핵심 질문</td><td>이 객체의 영역은?</td><td>다음 프레임에서 같은 객체는 어디에?</td></tr>
-<tr><td>파라미터 수</td><td>636M (H)</td><td>224.4M (L)</td></tr></tbody></table></div>
+<details><summary>Why can a smaller model outperform SAM 1? How much comes from the backbone and how much from video data?</summary>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#S6.T5">Table 5 · One-click mIoU by source</a></caption>
+<tr><th>Model</th><th>Training</th><th>SA-23</th><th>Still images</th><th>Video frames</th></tr>
+<tr><td>SAM ViT-H</td><td>SA-1B</td><td>58.1</td><td>60.8</td><td>54.5</td></tr>
+<tr><td>SAM 2 B+</td><td>SA-1B</td><td>58.9</td><td>60.8</td><td>56.4</td></tr>
+<tr><td>SAM 2 B+</td><td>Mixed</td><td>61.9</td><td>63.3</td><td>60.1</td></tr>
+</table></div>
+<ul>
+<li><strong>Hold the data fixed.</strong> The 0.8-point gain comes from the video-derived subset. On still images the two models tie. Hiera makes the computation cheaper, but this experiment changes the whole model and cannot assign the gain to Hiera alone.</li>
+<li><strong>Hold Base+ fixed.</strong> Mixed training adds 2.5 points on stills and 3.7 on video frames. Even a single image benefits at inference because the learned weights changed. The memory bank starts empty.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A1.T7">Table 7 · Rows 3–4 after shared SA-1B pretraining</a></caption>
+<tr><th>Training mix</th><th>SA-23 mIoU</th><th>SA-V val J&amp</th></tr>
+<tr><td>F</td></tr>
+<tr><td>SA-V</td><td>53.0</td><td>63.0</td></tr>
+<tr><td>SA-V + SA-1B</td><td>58.6</td><td>62.9</td></tr>
+</table></div>
+<ul>
+<li>At equal steps and batch size, mixing images back in gains 5.6 points on SA-23 while SA-V changes by 0.1. The two sources complement each other. This separate ablation does not isolate dataset size from diversity.</li>
+</ul></details>
+<details><summary>Is the current frame Q? What are the tensor shapes, and does K/V keep growing?</summary>
+<div class="table-wrap"><table><caption><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/configs/sam2.1/sam2.1_hiera_l.yaml">SAM 2.1 Large · Batch omitted</a></caption>
+<tr><th>Stage</th><th>Shape</th></tr>
+<tr><td>Current map → Q</td><td>64 × 64 × 256 → 4096 × 256</td></tr>
+<tr><td>Spatial memory per frame</td><td>64 × 64 × 64 → 4096 × 64</td></tr>
+<tr><td>K/V input for 7 maps</td><td>28672 × 64</td></tr>
+<tr><td>One pointer</td><td>1 × 256 → 4 × 64</td></tr>
+<tr><td>Output</td><td>4096 × 256 → 64 × 64 × 256</td></tr>
+</table></div>
+<ul>
+<li><strong>Four blocks.</strong> Each runs current-frame self-attention, cross-attention to memory, then a feed-forward network. Learned projections map 64-channel memory to 256-channel keys and values. Output length follows Q.</li>
+<li><strong>Frame 100.</strong> With frame 0 as the only prompt, stride 1 and num_maskmem=7, read frame 0 and frames 94–99. At frame 101, read 0 and 95–100. The reference stays while recent frames rotate.</li>
+<li>With P pointers, that example has 28,672 + 4P memory tokens. Additional conditioning frames can increase the count because <code>max_cond_frames_in_attn=-1</code> leaves their number uncapped. The predictor may cache more frames than attention reads.</li>
+</ul></details>
+<details><summary>Can I click once and let memory act as the prompt? Where does the click enter memory?</summary>
+<div class="table-wrap"><table><caption>Two clicks on the same image, in separate runs</caption>
+<tr><th>Stage</th><th>Run A</th><th>Run B</th></tr>
+<tr><td>Click</td><td>Tongue</td><td>Tooth</td></tr>
+<tr><td>Backbone features</td><td>Same</td><td>Same</td></tr>
+<tr><td>Selected mask</td><td>Tongue</td><td>Tooth</td></tr>
+<tr><td>Next frame reads</td><td>Tongue memory</td><td>Tooth memory</td></tr>
+</table></div>
+<ul>
+<li>Yes. The click changes the selected mask and the decoder token. Both reach memory through different paths. The original coordinates do not need to be replayed.</li>
+<li>The next frame still runs the image encoder and mask decoder. Memory attention supplies the target context. A new click is optional when the track needs correction.</li>
+</ul></details>
+<details><summary>When memory and the current frame disagree, which wins?</summary>
+<ul>
+<li>There is no fixed priority. Attention weights determine which past features to retrieve. Residual connections retain current features, and the decoder predicts visibility and a mask from the combined representation.</li>
+<li>If a similar object crosses the target, a wrong mask may enter memory and reinforce the error. Correct the first visible mistake with a positive click on the target and a negative click on the distractor, then propagate again.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A1.T11">Table 11 · Object pointer ablation without a GRU, J&amp;F</a></caption>
+<tr><th>Pointers</th><th>SA-V val</th><th>LVOSv2 val</th><th>9 zero-shot</th></tr>
+<tr><td>Off</td><td>64.5</td><td>67.0</td><td>70.9</td></tr>
+<tr><td>On</td><td>68.3</td><td>71.6</td><td>70.7</td></tr>
+</table></div>
+<ul>
+<li>Pointers improve LVOSv2 by 4.6 points but barely change the nine-dataset average. This tests the value of identity cues across videos. It does not establish a rule for resolving an individual conflict.</li>
+</ul></details>
+</section>
+<section data-content-language="ko" lang="ko" hidden>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A6.T15">표 15 · SA-23 단일 이미지 추론</a></caption>
+<tr><th>모델</th><th>파라미터</th><th>1-click mIoU</th><th>5-click mIoU</th><th>FPS</th></tr>
+<tr><td>SAM 1 · ViT-H</td><td>636M</td><td>58.1</td><td>81.3</td><td>21.7</td></tr>
+<tr><td>SAM 2 · Hiera-B+</td><td>80.8M</td><td>61.9</td><td>83.5</td><td>130.1</td></tr>
+<tr><td>SAM 2 · Hiera-L</td><td>224.4M</td><td>63.6</td><td>83.5</td><td>61.4</td></tr>
+</table></div>
+<ul>
+<li><strong>Base+와 SAM 1 비교.</strong> 파라미터는 약 8분의 1, 이미지 처리량은 6배다. 한 번 클릭했을 때 mIoU가 3.8점 높다. 이 실험에서는 세 모델 모두 프레임을 한 장씩 독립적으로 분할한다.</li>
+<li><strong>Large와 Base+ 비교.</strong> 첫 클릭에서 Large가 1.7점 앞선다. 다섯 번 클릭하면 두 모델의 점수는 같고 Base+의 초당 처리량은 두 배가 넘는다.</li>
+</ul>
+<h2>1. 클릭 한 번으로 같은 대상을 계속 찾으려면</h2>
+<figure><a href="figures/pvs_task_3.png" target="_blank" rel="noopener"><img src="figures/pvs_task_3.png" width="2033" height="736" alt="최초 대상 지정, 전파, 교정 interaction." loading="lazy" decoding="async"></a><figcaption>Figure 2 · 최초 대상 지정, 전파, 교정 interaction. · <a href="https://arxiv.org/html/2408.00714v2#S3.F2">Ravi et al., SAM 2</a></figcaption></figure>
+<ul>
+<li>그림 2의 목표는 혀다. 첫 프레임에서는 클릭 위치로 어떤 영역을 분할할지 지정할 수 있다. 20번째 프레임에서 같은 좌표를 찍으면 치아나 배경일 수 있다.</li>
+<li>매 프레임 SAM을 독립적으로 실행하면 사용자가 매번 두 가지를 판단해야 한다. 혀가 어디로 이동했는가? 입이 닫히면 마스크를 비워야 하는가?</li>
+<li>두 모델을 조합하면 SAM이 첫 마스크를 만들고 Cutie 같은 영상 객체 분할 모델이 전파한다. 첫 마스크가 틀리면 추적기는 그 결과를 기준으로 삼는다.</li>
+<li>SAM 2는 선택·전파·교정을 함께 학습한다. 어느 프레임에서든 점, 박스, 마스크로 대상을 지정할 수 있다. 같은 대상의 마스크를 시간 순서로 연결한 결과를 <strong>masklet</strong>이라 한다.</li>
+</ul>
 <figure><a href="figures/teaser_ai.png" target="_blank" rel="noopener"><img src="figures/teaser_ai.png" width="2034" height="676" alt="태스크, 모델, SA-V 데이터 개요." loading="lazy" decoding="async"></a><figcaption>Figure 1 · 태스크, 모델, SA-V 데이터 개요. · <a href="https://arxiv.org/html/2408.00714v2#S1.F1">Ravi et al., SAM 2</a></figcaption></figure>
-<h2>1. 영상에서 필요한 기능</h2><ul>
-<li>프레임마다 독립적으로 분할하면 객체가 교차하거나 가려질 때 ID를 놓치기 쉽다.</li>
-<li>SAM 2는 대상 선택과 마스크 전파를 통합한다. 한 객체의 마스크를 시간축으로 연결한 결과가 masklet이다.</li></ul>
-<h2>2. 한 프레임의 예측이 다음 프레임에 전달되는 과정</h2>
-<figure><a href="figures/sam-v-model_20240715.png" target="_blank" rel="noopener"><img src="figures/sam-v-model_20240715.png" width="2045" height="516" alt="스트리밍 메모리, attention, mask decoding." loading="lazy" decoding="async"></a><figcaption>Figure 3 · 스트리밍 메모리, attention, mask decoding. · <a href="https://arxiv.org/html/2408.00714v2#S4.F3">Ravi et al., SAM 2</a></figcaption></figure><ul>
-<li>MAE로 사전 학습한 Hiera가 여러 해상도의 특징을 추출한다. 고해상도 특징은 skip connection을 통해 경계 복원에 쓰인다.</li>
-<li>현재 이미지 토큰이 최근 외형, 사용자가 지정한 기준 프레임, 디코더 토큰에서 얻은 object pointer를 조회한다.</li>
-<li>디코더가 마스크와 가시성을 예측한다. 메모리 인코더는 축소한 마스크와 이미지 특징을 결합해 다음 단계에 전달한다.</li></ul>
-<figure><a href="figures/pvs_task_3.png" target="_blank" rel="noopener"><img src="figures/pvs_task_3.png" width="2033" height="736" alt="최초 대상 지정, 전파, 교정 interaction." loading="lazy" decoding="async"></a><figcaption>Figure 2 · 최초 대상 지정, 전파, 교정 interaction. · <a href="https://arxiv.org/html/2408.00714v2#S3.F2">Ravi et al., SAM 2</a></figcaption></figure><ul>
-<li>원하는 프레임에서 클릭으로 수정한 뒤 다시 전파할 수 있다. 단일 이미지에서는 메모리가 비어 있다.</li></ul>
-<h2>3. 학습과 SA-V</h2><ul>
-<li>이미지와 8프레임 영상 클립을 섞고 최초 프롬프트와 교정 클릭을 모사한다. 이후 16프레임으로 미세 조정한다.</li>
-<li>프레임별 SAM에서 마스크 전파를 거쳐 대화형 SAM 2로 발전했다. 최종 주석 작업은 첫 단계보다 8.4배 빨랐다.</li>
-<li>SA-V는 영상 5.09만 개, masklet 64.26만 개, 마스크 3,550만 개로 구성된다.</li></ul>
-<h2>4. SAM 2.1 모델별 성능</h2><div class="table-wrap"><table>
-<tr><th>Hiera</th><th>Params</th><th>FPS</th><th>SA-V J&amp;F</th></tr>
-<tr><td>Tiny</td><td>38.9M</td><td>91.2</td><td>76.5</td></tr>
-<tr><td>Small</td><td>46M</td><td>84.8</td><td>76.6</td></tr>
-<tr><td>Base+</td><td>80.8M</td><td>64.1</td><td>78.2</td></tr>
-<tr><td>Large</td><td>224.4M</td><td>39.5</td><td>79.5</td></tr></table></div><ul>
-<li>공식 A100 영상 측정 기준으로 Base+는 Large보다 J&amp;F가 1.3점 낮고 처리량은 약 1.6배다.</li></ul>
-<h2>5. 영상과 이미지 실험 결과</h2><ul>
-<li>표 4 · 첫 프레임 프롬프트에 따른 영상 데이터셋 17개 평균 J&amp;F.</li></ul><div class="table-wrap"><table>
-<tr><th>Method</th><th>1 click</th><th>3 clicks</th><th>GT mask</th></tr>
-<tr><td>SAM + XMem++</td><td>56.9</td><td>68.4</td><td>72.7</td></tr>
-<tr><td>SAM + Cutie</td><td>56.7</td><td>70.1</td><td>74.1</td></tr>
-<tr><td>SAM 2</td><td>64.7</td><td>75.3</td><td>79.3</td></tr></table></div><ul>
-<li>한 번 클릭하면 SAM + Cutie보다 8.0점 높다. 별도의 대화형 실험에서는 필요한 상호작용이 약 3분의 1로 줄었다.</li>
-<li>표 5 · 영상 프레임도 독립 이미지로 평가한 SA-23 결과.</li></ul><div class="table-wrap"><table><thead>
-<tr><th scope="col">모델 / 데이터</th><th scope="col">SA-23 · 1-click mIoU</th><th scope="col">FPS</th></tr></thead><tbody>
-<tr><td>SAM / SA-1B</td><td>58.1</td><td>21.7</td></tr>
-<tr><td>SAM 2 / SA-1B</td><td>58.9</td><td>130.1</td></tr>
-<tr><td>SAM 2 / mixed data</td><td>61.9</td><td>130.1</td></tr></tbody></table></div>
+<h2>2. SAM의 어느 부분이 바뀌었나?</h2>
+<div class="table-wrap"><table><caption>구조 비교</caption>
+<tr><th>단계</th><th>SAM 1</th><th>SAM 2</th></tr>
+<tr><td>이미지 인코더</td><td>ViT · 단일 해상도 출력</td><td>Hiera · 다중 해상도 특징</td></tr>
+<tr><td>대상 지정</td><td>공간 프롬프트</td><td>프롬프트와 객체 메모리를 함께 또는 개별 사용</td></tr>
+<tr><td>디코더</td><td>마스크 후보와 품질</td><td>가시성 예측과 객체 포인터 추가</td></tr>
+<tr><td>프레임 간 연결</td><td>없음</td><td>메모리 조회 → 예측 → 저장</td></tr>
+</table></div>
+<figure><a href="figures/sam-v-model_20240715.png" target="_blank" rel="noopener"><img src="figures/sam-v-model_20240715.png" width="2045" height="516" alt="스트리밍 메모리, attention, mask decoding." loading="lazy" decoding="async"></a><figcaption>Figure 3 · 스트리밍 메모리, attention, mask decoding. · <a href="https://arxiv.org/html/2408.00714v2#S4.F3">Ravi et al., SAM 2</a></figcaption></figure>
+<h2>3. 객체 하나가 모델을 통과하는 과정</h2>
+<h3>0번 프레임 · 대상 지정</h3>
+<ul>
+<li>MAE로 사전 학습한 Hiera가 여러 해상도의 특징을 만든다. 1024 × 1024 입력의 주 특징 맵은 64 × 64다. 디코더는 경계를 복원할 때 128 × 128과 256 × 256 특징도 받는다.</li>
+<li>이력이 없는 첫 프레임에서는 2.1 기본 설정이 학습된 무메모리 임베딩을 더한다. 프롬프트 인코더는 클릭 좌표와 양성·음성 라벨을 임베딩한다.</li>
+<li>점 하나는 부분과 전체를 모두 가리킬 수 있다. 디코더가 여러 마스크와 예상 IoU를 출력한다. 선택한 마스크에 따라 메모리에 기록할 대상이 달라진다.</li>
+</ul>
+<h3>저장 · 공간 정보와 객체 단서</h3>
+<ul>
+<li><strong>공간 메모리.</strong> 스트라이드 합성곱으로 마스크를 축소하고 투영한 이미지 특징에 더한다. 합성곱 블록으로 융합한 뒤 64채널로 압축한다. 이때 이미지 특징은 메모리 attention을 거치기 전의 백본 출력이다.</li>
+<li><strong>객체 포인터.</strong> 선택된 마스크에 대응하는 디코더 토큰을 벡터로 투영한다. 전체 공간 격자를 저장하지 않고도 대상의 특징을 요약한다.</li>
+</ul>
+<h3>1번 프레임부터 · 조회와 예측, 갱신</h3>
+<ul>
+<li>새 프레임을 한 번 인코딩한다. 각 위치가 과거 프레임의 여러 위치를 조회하므로 혀가 움직여도 이전의 다른 좌표에서 대응점을 찾을 수 있다.</li>
+<li>디코더는 새 클릭 없이 갱신된 특징에서 다음 마스크를 예측한다. 대상이 사라지면 가시성 헤드가 마스크를 억제할 수 있다. 이번 예측은 다음 메모리 저장에 쓰인다.</li>
+<li>대상이 둘이면 프레임 인코더는 공유하고 객체별 메모리를 분리한다. 같은 이미지 특징이라도 메모리에 따라 혀와 치아를 각각 분할할 수 있다.</li>
+</ul>
+<div class="resources"><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/sam2_base.py">sam2_base.py</a><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_encoder.py">memory_encoder.py</a><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_attention.py">memory_attention.py</a></div>
+<h2>4. 예측이 틀린 뒤 다시 찾는 법을 어떻게 학습하나?</h2>
+<ul>
+<li>정지 이미지 마스크는 한 장면의 경계를 알려준다. 영상 masklet은 자세·조명·가시성이 바뀌어도 같은 영역을 연결한다. SA-V는 객체 전체와 부분에 이런 정답을 제공한다.</li>
+<li>SA-1B 사전 학습 후 이미지와 8프레임 클립을 섞어 학습한다. 모델이 예측을 메모리에 기록하고, 정답과 어긋난 영역에서 교정 클릭을 받는다.</li>
+<li>이후 16프레임으로 미세 조정한다. 클립이 길어지면 직전의 실수가 다음 예측에 영향을 주는 과정을 더 길게 경험한다.</li>
+</ul>
+<h2>5. SAM 2와 SAM 2.1의 차이</h2>
+<ul>
+<li>SAM 2.1은 2024년 9월 29일 공개된 개선판 체크포인트다. Tiny부터 Large까지는 모델 크기이고 2.1은 릴리스 버전이다. 개정 논문은 2.1 모델을 본문에서 SAM 2라고 부른다.</li>
+<li>Large 설정에서 2.1은 객체 포인터에 시간 차이의 방향을 반영하고, 대상이 없을 때 공간 메모리에 학습된 임베딩을 더한다. 기준 프레임의 시간 관계와 대상의 부재를 표현한다.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://github.com/facebookresearch/sam2#model-description">공식 영상 벤치마크 · J&amp;F</a></caption>
+<tr><th>Checkpoint</th><th>Params</th><th>SA-V test</th><th>MOSE val</th><th>LVOS v2</th></tr>
+<tr><td>SAM 2 Large</td><td>224.4M</td><td>76.0</td><td>74.6</td><td>79.8</td></tr>
+<tr><td>SAM 2.1 Large</td><td>224.4M</td><td>79.5</td><td>74.6</td><td>80.6</td></tr>
+</table></div>
+<ul>
+<li>크기가 같은 Large에서 SA-V는 3.5점 오르고 MOSE는 그대로다. 두 버전 전체를 비교한 결과이므로 각 설정의 기여도를 따로 알 수는 없다.</li>
+</ul>
+<h2>6. 첫 마스크가 같아도 추적 성능이 달라질까?</h2>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#S6.T4">표 4 · 영상 데이터셋 17개 평균 J&amp;F</a></caption>
+<tr><th>방법</th><th>1 click</th><th>3 clicks</th><th>5 clicks</th><th>Box</th><th>GT mask</th></tr>
+<tr><td>SAM + XMem++</td><td>56.9</td><td>68.4</td><td>70.6</td><td>67.6</td><td>72.7</td></tr>
+<tr><td>SAM + Cutie</td><td>56.7</td><td>70.1</td><td>72.2</td><td>69.4</td><td>74.1</td></tr>
+<tr><td>SAM 2 B+</td><td>64.7</td><td>75.3</td><td>77.6</td><td>74.4</td><td>79.3</td></tr>
+</table></div>
+<ul>
+<li>J는 영역 겹침, F는 경계 정확도다. 각 열은 첫 프레임에 제공한 입력을 뜻한다. SAM 1은 이후 프레임의 마스크를 만들기 위해 외부 추적기가 필요하다.</li>
+<li>클릭 한 번에서 SAM 2가 SAM + Cutie보다 8.0점 앞선다. 양쪽에 똑같은 정답 마스크를 주어도 5.2점 차이가 남는다. 첫 프레임을 잘 분할한 효과만으로는 설명되지 않는다.</li>
+</ul>
 <hr>
-<details><summary>더 작은 SAM 2가 이미지에서 앞선 이유는 구조일까, 비디오 데이터일까? Ablation 결과는?</summary><ul>
-<li><strong>아키텍처와 데이터 효과를 분리.</strong> 동일 데이터에서도 정확도는 소폭 개선되고 처리 속도는 크게 증가.</li>
-<li><strong>Hiera:</strong> 효율적인 계층형 이미지 인코더. Parameter 수만으로 품질을 설명할 수 없음.</li>
-<li><strong>혼합 학습:</strong> 이미지·비디오 데이터를 함께 사용하면 추가 개선. 비디오 데이터가 항상 더 좋다는 뜻은 아님.</li>
-<li><strong>이미지 추론:</strong> 과거 비디오 메모리 없이 동작. 추론 시 추가 프레임을 보는 효과가 아님.</li></ul><ul>
-<li><a href="https://arxiv.org/html/2408.00714v2#S6.SS3">Table 5</a>: 논문의 측정 조건. 서로 다른 하드웨어의 속도와 직접 비교하지 않음.</li>
-<li>데이터 혼합 ablation: SA-1B 추가도 이미지 분할 성능에 기여. 아키텍처와 데이터 모두 중요.</li></ul><ul>
-<li>동일 데이터에서 SA-23은 0.8점, 혼합 학습으로 3.0점 더 오른다. 정지 이미지만 보면 SA-1B로 학습한 두 모델은 60.8로 같다. 표 7은 학습 횟수와 배치 크기를 고정했다.</li></ul></details>
-<details><summary>현재 프레임이 Q인가? 블록 수와 입출력 크기, 누적된 K/V 길이는?</summary><ul>
-<li><strong>Q = 현재 프레임 feature, K/V = 선택된 memory.</strong></li>
-<li>각 블록: self-attention → memory cross-attention → FFN. Residual 연결로 현재 feature를 갱신.</li>
-<li>아래 크기는 공식 SAM 2.1 Hiera-L 설정 기준. Batch 차원 생략.</li></ul><div class="table-wrap"><table><thead>
-<tr><th scope="col">구성 요소</th><th scope="col">크기 / 설정</th></tr></thead><tbody>
-<tr><td>Input</td><td>1024 × 1024</td></tr>
-<tr><td>Current features</td><td>64 × 64 × 256 → 4096 × 256</td></tr>
-<tr><td>Spatial memory / frame</td><td>64 × 64 × 64 → 4096 × 64</td></tr>
-<tr><td>Memory attention</td><td>4 blocks · model dimension 256</td></tr>
-<tr><td>Output</td><td>4096 × 256 → 64 × 64 × 256</td></tr></tbody></table></div><ul>
-<li>Memory는 attention 내부에서 projection. 64채널 memory와 256채널 query를 그대로 내적하는 것이 아님.</li>
-<li><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/configs/sam2.1/sam2.1_hiera_l.yaml">Configuration</a> · <a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/memory_attention.py">Attention implementation</a></li></ul><ul>
-<li><strong>모든 과거 프레임을 조회하지 않음.</strong> 첫 프레임만 prompt하고 <code>num_maskmem=7</code>이면 conditioning frame 1개 + 최근 non-conditioning frame 최대 6개.</li>
-<li><strong>Object pointer:</strong> 객체 수준의 압축 토큰도 memory attention에 포함.</li>
-<li><strong>예외:</strong> 추가 prompt 프레임은 별도로 선택. 기본 <code>max_cond_frames_in_attn=-1</code>은 그 개수를 제한하지 않음.</li>
-<li><strong>Attention 길이 ≠ 세션 저장량.</strong> 조회하는 window가 제한되어도 저장된 프레임·예측의 양은 증가할 수 있음.</li></ul><ul>
-<li>공간 메모리 7장이면 pointer를 더하기 전 28,672개 토큰이다. 출력은 현재 프레임의 4,096개 위치를 유지한다.</li></ul></details>
-<details><summary>첫 클릭만으로 끝까지 추적할 수 있나? 메모리에 프롬프트 정보가 어떻게 들어가나?</summary><ul>
-<li><strong>가능:</strong> 최초 클릭으로 초기화한 뒤 매 프레임 새 prompt 없이 전파.</li>
-<li><strong>Memory = 이미지 feature + 예측 mask encoding.</strong> Raw image feature 복사본이 아니라 object-conditioned 표현.</li>
-<li>Mask가 최초 prompt에 의존하므로 memory도 prompt 정보를 간접적으로 반영.</li>
-<li>Memory는 attention으로 문맥을 전달. Prompt encoder에 넣는 point/box와 동일한 입력은 아님.</li></ul></details>
-<details><summary>현재 프레임과 메모리가 충돌하면 어느 쪽을 따르나?</summary><ul>
-<li><strong>명시적인 판정 규칙 없음.</strong> 학습된 attention과 decoder가 과거 정보·현재 관측을 결합.</li>
-<li><strong>실패 상황:</strong> 가림, 급격한 외형 변화, 유사한 객체로 인해 drift나 identity switch 발생 가능.</li>
-<li><strong>오류 피드백:</strong> 잘못된 mask가 memory에 저장되어 이후 예측에 영향을 줄 수 있음.</li>
-<li><strong>교정:</strong> 오류 프레임에 prompt 추가. Visibility 예측이 identity 유지를 보장하지는 않음.</li>
-<li><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/modeling/sam2_base.py">Code: memory selection, encoding, and tracking</a></li></ul></details></section>
+<details><summary>작은 모델이 SAM 1보다 정확한 이유는 백본일까, 비디오 데이터일까?</summary>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#S6.T5">표 5 · 원본 데이터별 1클릭 mIoU</a></caption>
+<tr><th>모델</th><th>학습</th><th>SA-23</th><th>정지 이미지</th><th>영상 프레임</th></tr>
+<tr><td>SAM ViT-H</td><td>SA-1B</td><td>58.1</td><td>60.8</td><td>54.5</td></tr>
+<tr><td>SAM 2 B+</td><td>SA-1B</td><td>58.9</td><td>60.8</td><td>56.4</td></tr>
+<tr><td>SAM 2 B+</td><td>혼합</td><td>61.9</td><td>63.3</td><td>60.1</td></tr>
+</table></div>
+<ul>
+<li><strong>데이터를 고정하면</strong> 평균 0.8점 차이는 영상에서 추출한 프레임에서 나온다. 정지 이미지는 동점이다. Hiera로 계산량이 줄었지만 모델 전체를 바꾼 실험이라 정확도 차이를 Hiera만의 효과로 볼 수 없다.</li>
+<li><strong>Base+를 고정하면</strong> 혼합 학습으로 정지 이미지에서 2.5점, 영상 프레임에서 3.7점 오른다. 학습된 가중치가 바뀌므로 추론 시 메모리가 비어 있어도 한 장의 이미지에서 효과가 나타난다.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A1.T7">표 7 · 공통 SA-1B 사전 학습 이후 3·4행</a></caption>
+<tr><th>본 학습 데이터</th><th>SA-23 mIoU</th><th>SA-V val J&amp</th></tr>
+<tr><td>F</td></tr>
+<tr><td>SA-V</td><td>53.0</td><td>63.0</td></tr>
+<tr><td>SA-V + SA-1B</td><td>58.6</td><td>62.9</td></tr>
+</table></div>
+<ul>
+<li>학습 횟수와 배치 크기를 고정하고 이미지를 다시 섞으면 SA-23이 5.6점 오르고 SA-V는 0.1점만 달라진다. 두 데이터는 상호 보완적이다. 별도 실험인 이 표로 데이터 양과 다양성의 효과를 분리할 수는 없다.</li>
+</ul></details>
+<details><summary>현재 프레임이 Q인가? 블록 수와 입출력 크기는? K/V는 계속 길어지나?</summary>
+<div class="table-wrap"><table><caption><a href="https://github.com/facebookresearch/sam2/blob/main/sam2/configs/sam2.1/sam2.1_hiera_l.yaml">SAM 2.1 Large · 배치 차원 생략</a></caption>
+<tr><th>단계</th><th>크기</th></tr>
+<tr><td>현재 특징 → Q</td><td>64 × 64 × 256 → 4096 × 256</td></tr>
+<tr><td>프레임당 공간 메모리</td><td>64 × 64 × 64 → 4096 × 64</td></tr>
+<tr><td>공간 맵 7장의 K/V 입력</td><td>28672 × 64</td></tr>
+<tr><td>포인터 한 개</td><td>1 × 256 → 4 × 64</td></tr>
+<tr><td>출력</td><td>4096 × 256 → 64 × 64 × 256</td></tr>
+</table></div>
+<ul>
+<li><strong>4개 블록.</strong> 각 블록은 현재 프레임 self-attention, 메모리 cross-attention, FFN 순서다. 64채널 메모리를 256채널 K와 V로 투영한다. 출력 길이는 Q를 따른다.</li>
+<li><strong>100번 프레임.</strong> 0번에만 클릭하고 stride 1, num_maskmem=7이면 0번과 94~99번을 읽는다. 101번에서는 0번과 95~100번을 읽는다. 기준 프레임은 남고 최근 프레임만 바뀐다.</li>
+<li>이 예에서 포인터가 P개면 메모리 토큰은 28,672 + 4P개다. 기본 <code>max_cond_frames_in_attn=-1</code>은 조건 프레임 수를 제한하지 않으므로 기준 프레임이 추가되면 더 길어질 수 있다. 추론기가 보관하는 전체 캐시는 조회 범위보다 클 수 있다.</li>
+</ul></details>
+<details><summary>처음 한 번만 클릭하면 메모리가 프롬프트 역할을 하나? 클릭 정보는 어디에 남나?</summary>
+<div class="table-wrap"><table><caption>같은 이미지를 대상으로 클릭 위치만 바꾼 두 번의 실행</caption>
+<tr><th>단계</th><th>실행 A</th><th>실행 B</th></tr>
+<tr><td>클릭</td><td>혀</td><td>치아</td></tr>
+<tr><td>백본 특징</td><td>동일</td><td>동일</td></tr>
+<tr><td>선택한 마스크</td><td>혀</td><td>치아</td></tr>
+<tr><td>다음 프레임의 조회 대상</td><td>혀 메모리</td><td>치아 메모리</td></tr>
+</table></div>
+<ul>
+<li>가능하다. 클릭이 선택된 마스크와 디코더 토큰을 바꾼다. 둘은 서로 다른 경로로 메모리에 들어간다. 원래 좌표를 매번 다시 넣을 필요가 없다.</li>
+<li>다음 프레임에서도 이미지 인코더와 마스크 디코더는 실행된다. 메모리 attention이 대상의 문맥을 전달한다. 추적이 틀어지면 클릭으로 교정할 수 있다.</li>
+</ul></details>
+<details><summary>현재 프레임과 메모리가 충돌하면 어느 쪽을 따르나?</summary>
+<ul>
+<li>고정된 우선순위는 없다. Attention 가중치가 참조할 과거 특징을 정하고 잔차 연결은 현재 특징을 남긴다. 디코더는 그 조합에서 가시성과 마스크를 예측한다.</li>
+<li>비슷한 객체가 교차하면 잘못된 마스크가 저장돼 오류가 누적될 수 있다. 처음 틀린 프레임에서 대상에 양성 클릭, 잘못 잡은 객체에 음성 클릭을 주고 다시 전파한다.</li>
+</ul>
+<div class="table-wrap"><table><caption><a href="https://arxiv.org/html/2408.00714v2#A1.T11">표 11 · GRU 없이 객체 포인터만 비교한 J&amp;F</a></caption>
+<tr><th>포인터</th><th>SA-V val</th><th>LVOSv2 val</th><th>9 zero-shot</th></tr>
+<tr><td>Off</td><td>64.5</td><td>67.0</td><td>70.9</td></tr>
+<tr><td>On</td><td>68.3</td><td>71.6</td><td>70.7</td></tr>
+</table></div>
+<ul>
+<li>포인터를 쓰면 LVOSv2에서 4.6점 오르지만 9개 데이터셋 평균은 거의 같다. 객체 단서의 효용을 평가한 실험이므로 특정 프레임에서 어느 쪽이 이길지 판정할 수는 없다.</li>
+</ul></details>
+</section>
 <div class="resources"><a href="https://arxiv.org/abs/2408.00714">Paper</a><a href="https://github.com/facebookresearch/sam2">Official code</a><a href="/blog/sam3/">SAM 3 review →</a><a href="/blog/">All posts</a></div>
 </article></main><footer>© 2026 Byeongju Woo</footer></body></html>
