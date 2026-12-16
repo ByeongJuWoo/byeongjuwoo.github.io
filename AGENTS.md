@@ -60,7 +60,8 @@ conventions change; existing CLAUDE files remain as historical/detail references
   working links. Keep post assets with the post or in shared `assets/`.
 - Individual paper reviews use the `Paper Review` tag, default to English,
   and use concise, clear bullets. Provide a KR / EN switch above the title
-  with equivalent Korean content.
+  with equivalent Korean content. Place a direct Paper PDF link immediately
+  below the shared title, using the PDF URL instead of an abstract page.
 - Start paper reviews with a comparison table against relevant predecessors.
   Include key original paper figures, source attribution, and full-size links.
 - Reuse `public/blog/assets/paper-review.css` and `paper-review.js`; existing

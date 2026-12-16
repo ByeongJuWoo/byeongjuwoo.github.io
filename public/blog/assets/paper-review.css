@@ -7,3 +7,5 @@ details { border-bottom:1px solid #e5e7eb; }
 summary { cursor:pointer; font-weight:600; padding:1.15rem 0; line-height:1.55; }
 summary::marker, summary:hover, details[open] summary { color:#4f46e5; }
 details ul { padding-left:1.3rem; margin:0 0 1.5rem; }
+article > h1 { margin-bottom:.4rem; }
+.paper-pdf { display:inline-block; font-size:.95rem; font-weight:600; text-underline-offset:4px; }
