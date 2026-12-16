@@ -49,31 +49,26 @@
 </table></div>
 <h3>Optimization</h3>
 <p>The main run uses AdamW for 550,000 steps. The learning rate warms up to 3 × 10⁻⁴ over 10,000 steps and drops tenfold at step 500,000. Layer-wise decay of 0.75 gives earlier encoder layers smaller updates. All four decoder blocks receive direct supervision.</p><p>Each step processes 128 episodes of five reference images and one query at 512 × 512. This amounts to 70.4 million episodes, or 422.4 million image presentations including repeats. The ablations in §5.3 use shorter 100,000-step runs.</p>
-<h3>Which GPU can fit a training step?</h3>
-<p><strong>For a first test on a 24 GB RTX 3090, try one episode at a time. For a week-long run on eight H100 SXMs, the entire system must sustain 698 images/s.</strong> These are planning calculations. The <a href="https://arxiv.org/pdf/2611.29896#page=7">paper</a> gives the training schedule but omits the training GPU model, count and runtime. The 1.6 GB in Table 3 measures inference with just one reference and one query.</p>
-<p><strong>Model state.</strong> With 310.7M parameters, FP32 weights, gradients and two AdamW moments take 310.7M × 16 bytes ≈ <strong>4.97 GB per GPU</strong> under ordinary data parallelism. This assumes mixed precision without optimizer sharding.</p>
-<p><strong>Saved activations.</strong> Backpropagating through all six images keeps intermediate features alive. Using the <a href="https://arxiv.org/pdf/2205.05198#page=4">Transformer activation estimate</a> without stored attention matrices gives 6 images × 24 blocks × 1,024 tokens × 1,024 channels × 34 bytes ≈ <strong>5.13 GB per episode</strong>. This approximates a ViT-L with memory-efficient attention and no block checkpointing.</p>
+<h3>What can fit into a few weeks?</h3>
+<p><strong>For a full 550K-step run in two to four weeks, I’d budget for eight A100s or four H100 SXMs.</strong> With eight A40s, plan for roughly six weeks or run the paper’s shorter 100K-step experiment first. On one RTX 5090, start with a 10K-step pilot (about four days). The full schedule would take months.</p>
+<p>The authors give no training times. These estimates assume continuous operation at 20% of dense BF16 peak for encoder work. The last column shows how much the full run changes at 30% versus 10%. These are scenarios, not measured limits.</p>
 <div class="table-wrap"><table>
-<caption>Trial configurations · GPU count × episodes per GPU × accumulation steps = 128</caption>
-<tr><th>GPU × count</th><th>VRAM each</th><th>Episodes × accumulation</th><th>State + activations per GPU</th></tr>
-<tr><td>RTX 3090 × 1</td><td>24 GB</td><td>1 × 128</td><td>10.1 GB</td></tr>
-<tr><td>RTX 3090 × 8</td><td>24 GB</td><td>1 × 16</td><td>10.1 GB</td></tr>
-<tr><td>H100 SXM × 8</td><td>80 GB</td><td>8 × 2</td><td>46.0 GB</td></tr>
-<tr><td>B300 SXM × 8</td><td>270 GB</td><td>16 × 1</td><td>87.1 GB</td></tr>
+<caption>Approximate wall time · global batch of 128 episodes</caption>
+<tr><th>GPU (VRAM each)</th><th>100K</th><th>550K</th><th>550K at 10–30%</th></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/">RTX 5090</a> × 1 (32 GB)</td><td>42 days</td><td><strong>230 days</strong></td><td>153–460 days</td></tr>
+<tr><td>RTX 5090 × 2 (32 GB)</td><td>21 days</td><td><strong>115 days</strong></td><td>77–230 days</td></tr>
+<tr><td><a href="https://images.nvidia.com/content/Solutions/data-center/a40/nvidia-a40-datasheet.pdf">A40</a> × 4 (48 GB)</td><td>15 days</td><td><strong>81 days</strong></td><td>54–161 days</td></tr>
+<tr><td>A40 × 8 (48 GB)</td><td>7.3 days</td><td><strong>40 days</strong></td><td>27–81 days</td></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/data-center/a100/">A100</a> × 4 (80 GB)</td><td>7 days</td><td><strong>39 days</strong></td><td>26–77 days</td></tr>
+<tr><td>A100 × 8 (80 GB)</td><td>3.5 days</td><td><strong>19 days</strong></td><td>13–39 days</td></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/data-center/h100/">H100 SXM</a> × 4 (80 GB)</td><td>2.2 days</td><td><strong>12 days</strong></td><td>8–24 days</td></tr>
+<tr><td>H100 SXM × 8 (80 GB)</td><td>1.1 days</td><td><strong>6 days</strong></td><td>4–12 days</td></tr>
 </table></div>
-<p>These subtotals exclude decoder activations, mask losses, temporary buffers, communication and the CUDA runtime. Check peak memory through the first optimizer update. On an H100, 16 episodes already reach 87.1 GB in this model. Running eight twice halves the activation term while keeping the global batch fixed. Checkpointing can reduce memory further by repeating forward work.</p>
-<h3>How many days for 550,000 updates?</h3>
-<p>For a ViT-L encoder, the linear layers cost about 6 × 302M weights × 1,024 tokens ≈ 1.86 TFLOPs per image including backward. Attention adds about 0.12 TFLOPs with 20 local blocks of 256 tokens per window and four global blocks. Using unrounded values gives <strong>1.97 TFLOPs per image</strong>, or 8.33 × 10²⁰ FLOPs across 422.4M images.</p>
-<p>The percentages below are hypothetical sustained fractions of dense BF16 peak devoted to useful encoder work. Decoder time, data loading, recomputation and synchronization all lower that fraction. Each column asks what happens <em>if</em> the system achieves that rate. None is a measured SAYD benchmark.</p>
-<div class="table-wrap"><table>
-<caption>Days = 8.33 × 10²⁰ ÷ (GPUs × peak FLOP/s per GPU × fraction × 86,400)</caption>
-<tr><th>GPUs</th><th>Dense BF16 TFLOP/s each</th><th>10%</th><th>20%</th><th>30%</th></tr>
-<tr><td><a href="https://images.nvidia.com/aem-dam/en-zz/Solutions/geforce/ampere/pdf/NVIDIA-ampere-GA102-GPU-Architecture-Whitepaper-V1.pdf#page=44">RTX 3090</a> × 1</td><td>71</td><td>1,358</td><td>679</td><td>453</td></tr>
-<tr><td>RTX 3090 × 8</td><td>71</td><td>170</td><td>84.8</td><td>56.6</td></tr>
-<tr><td><a href="https://www.nvidia.com/en-us/data-center/h100/">H100 SXM</a> × 8</td><td>989.5</td><td>12.2</td><td>6.1</td><td>4.1</td></tr>
-<tr><td><a href="https://www.nvidia.com/en-us/data-center/hgx/">B300 SXM</a> × 8</td><td>2,250</td><td>5.4</td><td>2.7</td><td>1.8</td></tr>
-</table></div>
-<p><strong>Check the seven-day target.</strong> Eight 3090s would need 242% of peak, eight H100s 17.4%, and eight <a href="https://resources.nvidia.com/en-us-blackwell-architecture/blackwell-ultra-datasheet">B300 GPUs</a> 7.6%. After warm-up, time 100 complete optimizer updates including accumulation and synchronization. To finish in a week they must take at most 110 seconds in total. Average seconds per update × 6.37 gives training days before evaluation and checkpoint saves.</p>
+<p><strong>VRAM.</strong> Start with 2 episodes per 32 GB GPU, 4 per 48 GB GPU or 8 per 80 GB GPU. On eight A40s, accumulate four times (8 × 4 × 4 = 128). On one 5090, accumulate 64 times. Smaller batches can fit the model while leaving the total work unchanged.</p>
+<p><strong>Check the deadline on your hardware.</strong> Time 100 full optimizer updates after warm-up, including gradient accumulation and communication. Under 3 min 40 s puts the full run on pace for two weeks. Under 7 min 20 s puts it on pace for four weeks. Add time for evaluation and saving checkpoints.</p>
+<details><summary>Calculation and assumptions</summary>
+<p>Assuming gradients through all six images, ViT-L linear layers and attention cost about 1.97 TFLOPs per image. The <a href="https://arxiv.org/pdf/2611.29896#page=7">full schedule</a> processes 422.4M images. Divide 8.33 × 10²⁰ FLOPs by the GPU count, dense BF16 peak per GPU (roughly 210, 150, 312 and 990 TFLOP/s in table order), effective fraction and 86,400 seconds. The fraction accounts for decoder work, data stalls and communication. Poor multi-GPU scaling lowers it.</p>
+<p>FP32 weights, gradients and AdamW moments take 310.7M × 16 bytes ≈ 5 GB. With memory-efficient attention, the <a href="https://arxiv.org/pdf/2205.05198#page=4">saved activation estimate</a> is 6 × 24 × 1,024 × 1,024 × 34 bytes ≈ 5.1 GB per episode. Two, four and eight episodes total about 15, 26 and 46 GB including model state. Decoder activations, mask losses and runtime buffers require additional space. Check peak memory through an optimizer step.</p></details>
 <h2>4. Experiments</h2>
 <h3>What changes from one reference to many?</h3>
 <p>With one labeled image of a tree beside water, SAYD averages feature vectors under the tree mask and under the water mask separately. Each average is L2-normalized. A second image of a different tree contributes more examples to the tree prototype. If that image also labels a zebra, SAYD creates a third prototype.</p>
@@ -238,31 +233,26 @@
 </table></div>
 <h3>학습 설정</h3>
 <p>본 학습은 AdamW로 55만 스텝 진행한다. 첫 1만 스텝 동안 학습률을 3 × 10⁻⁴까지 올리고 50만 스텝에서 10분의 1로 낮춘다. 인코더는 층별 학습률 감쇠 계수 0.75를 적용해 앞쪽 층일수록 작게 갱신한다. 디코더는 네 블록 모두에서 손실을 계산한다.</p><p>한 스텝은 예시 5장과 쿼리 1장으로 구성된 사례 128개를 처리한다. 해상도는 모두 512 × 512다. 전체로는 7,040만 사례이며, 같은 이미지가 반복해서 쓰인 횟수까지 세면 총 4억 2,240만 장을 처리한다. 5.3절의 비교 실험은 각각 10만 스텝으로 짧게 학습했다.</p>
-<h3>GPU 한 장에 학습 데이터를 얼마나 올릴 수 있을까?</h3>
-<p><strong>RTX 3090 24GB 한 장으로는 한 번에 한 세트씩 시험해 볼 만하다. H100 SXM 8장으로 일주일 안에 본 학습을 끝내려면 서버 전체에서 초당 698장을 처리해야 한다.</strong> 아래는 장비 선택을 위한 계산이다. <a href="https://arxiv.org/pdf/2611.29896#page=7">논문</a>은 학습에 쓴 GPU 기종과 대수, 소요 시간을 밝히지 않았다. 표 3의 1.6GB는 참조 한 장과 쿼리 한 장으로 추론할 때의 수치다.</p>
-<p><strong>모델을 유지하는 비용.</strong> 파라미터는 3억 1,070만 개다. 가중치, 그래디언트, AdamW의 1차·2차 모멘트를 각각 FP32로 두면 파라미터당 16바이트가 든다. 혼합 정밀도 학습에서 이 상태를 분할하지 않고 GPU마다 복제하면 <strong>한 장당 약 4.97GB</strong>를 쓴다.</p>
-<p><strong>역전파를 위해 저장하는 중간 특징.</strong> 참조 5장과 쿼리 1장 모두에 역전파한다고 가정한다. <a href="https://arxiv.org/pdf/2205.05198#page=4">Transformer 활성값 메모리 근사식</a>에서 어텐션 행렬 저장 항을 빼면 6장 × 24블록 × 1,024토큰 × 1,024채널 × 34바이트로 <strong>한 세트당 약 5.13GB</strong>다. 메모리 효율적인 어텐션을 쓰고 블록 단위 재계산은 끈 ViT-L을 가정했다.</p>
+<h3>2~4주 동안 어디까지 학습할 수 있을까?</h3>
+<p><strong>2~4주 안에 본 학습 55만 스텝을 끝내려면 A100 8장이나 H100 SXM 4장 정도를 기준으로 잡겠다.</strong> A40 8장이라면 약 6주를 잡거나 논문의 10만 스텝 비교 실험부터 해볼 만하다. RTX 5090 한 장에서는 1만 스텝으로 먼저 검증하는 데 약 4일, 본 학습에는 몇 달이 걸리는 규모다.</p>
+<p>저자들은 학습 시간을 공개하지 않았다. 아래는 24시간 쉬지 않고 돌리면서 이론상 BF16 성능의 20%를 인코더 연산에 쓴다고 가정한 계산이다. 마지막 열은 이 비율이 30% 또는 10%일 때의 차이다. 실제 속도는 이 범위를 벗어날 수도 있다.</p>
 <div class="table-wrap"><table>
-<caption>시험할 구성 · GPU 수 × 장당 동시 처리 세트 수 × 그래디언트 누적 횟수 = 128</caption>
-<tr><th>GPU와 대수</th><th>장당 VRAM</th><th>동시 세트 × 누적</th><th>장당 모델 상태 + 활성값</th></tr>
-<tr><td>RTX 3090 × 1</td><td>24 GB</td><td>1 × 128</td><td>10.1 GB</td></tr>
-<tr><td>RTX 3090 × 8</td><td>24 GB</td><td>1 × 16</td><td>10.1 GB</td></tr>
-<tr><td>H100 SXM × 8</td><td>80 GB</td><td>8 × 2</td><td>46.0 GB</td></tr>
-<tr><td>B300 SXM × 8</td><td>270 GB</td><td>16 × 1</td><td>87.1 GB</td></tr>
+<caption>전체 배치 128세트 유지 시 예상 소요 시간</caption>
+<tr><th>장비 (장당 VRAM)</th><th>10만 스텝</th><th>55만 스텝</th><th>55만 스텝<br>효율 10~30%</th></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/">RTX 5090</a> × 1 (32 GB)</td><td>42일</td><td><strong>230일</strong></td><td>153–460일</td></tr>
+<tr><td>RTX 5090 × 2 (32 GB)</td><td>21일</td><td><strong>115일</strong></td><td>77–230일</td></tr>
+<tr><td><a href="https://images.nvidia.com/content/Solutions/data-center/a40/nvidia-a40-datasheet.pdf">A40</a> × 4 (48 GB)</td><td>15일</td><td><strong>81일</strong></td><td>54–161일</td></tr>
+<tr><td>A40 × 8 (48 GB)</td><td>7.3일</td><td><strong>40일</strong></td><td>27–81일</td></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/data-center/a100/">A100</a> × 4 (80 GB)</td><td>7일</td><td><strong>39일</strong></td><td>26–77일</td></tr>
+<tr><td>A100 × 8 (80 GB)</td><td>3.5일</td><td><strong>19일</strong></td><td>13–39일</td></tr>
+<tr><td><a href="https://www.nvidia.com/en-us/data-center/h100/">H100 SXM</a> × 4 (80 GB)</td><td>2.2일</td><td><strong>12일</strong></td><td>8–24일</td></tr>
+<tr><td>H100 SXM × 8 (80 GB)</td><td>1.1일</td><td><strong>6일</strong></td><td>4–12일</td></tr>
 </table></div>
-<p>여기에 디코더 활성값, 마스크 손실, 임시 버퍼, 통신, CUDA 런타임 메모리가 더 든다. 실제로는 첫 옵티마이저 업데이트까지 최대 사용량을 확인해야 한다. 예를 들어 H100 한 장에 16세트를 한꺼번에 올리면 위 계산만으로 87.1GB가 된다. 8세트씩 두 번 누적하면 전체 배치를 유지하면서 활성값 메모리를 절반으로 줄일 수 있다. 그래도 부족하면 순전파 일부를 다시 계산하는 체크포인팅을 쓸 수 있다.</p>
-<h3>55만 번 업데이트하려면 며칠이 걸릴까?</h3>
-<p>ViT-L 인코더의 선형층은 순전파와 역전파를 합쳐 이미지당 약 6 × 가중치 3.02억 개 × 1,024토큰 ≈ 1.86 TFLOPs가 든다. 윈도당 256토큰인 로컬 블록 20개와 전역 블록 4개의 어텐션 연산은 약 0.12 TFLOPs다. 반올림 전에 합하면 <strong>이미지당 약 1.97 TFLOPs</strong>, 전체 4억 2,240만 장에 약 8.33 × 10²⁰ FLOPs가 든다.</p>
-<p>아래 백분율은 전체 학습 시간 동안 GPU의 이론상 BF16 연산 성능 중 인코더 연산에 실제로 쓴 비율이다. 디코더 실행, 데이터 대기, 재계산, GPU 간 동기화 시간이 길어질수록 낮아진다. 각 열은 그 비율을 달성했을 때의 조건부 계산이다. SAYD 실측값은 없으며 기종마다 달성 가능한 비율도 다르다.</p>
-<div class="table-wrap"><table>
-<caption>소요일 = 8.33 × 10²⁰ ÷ (GPU 수 × 장당 이론 FLOP/s × 실효 비율 × 86,400)</caption>
-<tr><th>GPU와 대수</th><th>장당 BF16 TFLOP/s<br>희소성 미적용</th><th>10%</th><th>20%</th><th>30%</th></tr>
-<tr><td><a href="https://images.nvidia.com/aem-dam/en-zz/Solutions/geforce/ampere/pdf/NVIDIA-ampere-GA102-GPU-Architecture-Whitepaper-V1.pdf#page=44">RTX 3090</a> × 1</td><td>71</td><td>1,358</td><td>679</td><td>453</td></tr>
-<tr><td>RTX 3090 × 8</td><td>71</td><td>170</td><td>84.8</td><td>56.6</td></tr>
-<tr><td><a href="https://www.nvidia.com/en-us/data-center/h100/">H100 SXM</a> × 8</td><td>989.5</td><td>12.2</td><td>6.1</td><td>4.1</td></tr>
-<tr><td><a href="https://www.nvidia.com/en-us/data-center/hgx/">B300 SXM</a> × 8</td><td>2,250</td><td>5.4</td><td>2.7</td><td>1.8</td></tr>
-</table></div>
-<p><strong>일주일 안에 끝낼 수 있을까?</strong> 8장 기준으로 3090은 이론 성능의 242%가 필요해 불가능하다. H100은 17.4%, <a href="https://resources.nvidia.com/en-us-blackwell-architecture/blackwell-ultra-datasheet">B300</a>은 7.6%가 필요하다. 워밍업 후 그래디언트 누적과 동기화까지 포함해 옵티마이저 업데이트 100회에 걸리는 시간을 재면 된다. 일주일 목표라면 합계 약 110초 이내여야 한다. 업데이트 1회당 평균 초에 6.37을 곱하면 평가와 체크포인트 저장을 제외한 학습 일수가 나온다.</p>
+<p><strong>VRAM은 장당 32GB면 2세트, 48GB면 4세트, 80GB면 8세트부터</strong> 시험해 볼 만하다. A40 8장은 장당 4세트씩 4번 누적하면 전체 배치가 128세트다. 5090 한 장도 2세트씩 64번 누적하면 된다. 메모리에 맞게 나눠도 총연산량은 그대로다.</p>
+<p><strong>실제 장비에서 확인하는 법.</strong> 워밍업 뒤 그래디언트 누적과 통신을 포함해 옵티마이저 업데이트 100회에 걸린 시간을 잰다. 3분 40초 이내면 본 학습 2주, 7분 20초 이내면 4주 페이스다. 평가와 체크포인트 저장 시간은 별도다.</p>
+<details><summary>계산 근거와 가정</summary>
+<p>여섯 장 모두 역전파할 때 ViT-L 선형층과 어텐션 연산은 장당 약 1.97 TFLOPs다. <a href="https://arxiv.org/pdf/2611.29896#page=7">본 학습</a>에서 처리하는 4억 2,240만 장을 곱하면 약 8.33 × 10²⁰ FLOPs다. 이를 GPU 수, 장당 희소성 미적용 BF16 성능(표 순서대로 약 210·150·312·990 TFLOP/s), 실효 비율, 하루 86,400초로 나누면 소요일이 나온다. 디코더 실행, 데이터 대기, GPU 간 통신이 길어질수록 실효 비율이 낮아진다.</p>
+<p>FP32 가중치·그래디언트·AdamW 상태에 3억 1,070만 × 16바이트 ≈ 5GB가 든다. 메모리 효율적인 어텐션을 쓸 때 <a href="https://arxiv.org/pdf/2205.05198#page=4">저장할 활성값</a>은 6장 × 24블록 × 1,024토큰 × 1,024채널 × 34바이트로 세트당 약 5.1GB다. 모델 상태까지 더하면 2·4·8세트에 각각 약 15·26·46GB다. 디코더, 마스크 손실, 임시 버퍼가 추가로 필요하므로 실제 최대 사용량은 첫 업데이트까지 확인해야 한다.</p></details>
 <h2>4. 실험 결과</h2>
 <h3>참조 이미지가 한 장에서 여러 장으로 늘어나면?</h3>
 <p>물가에 나무가 있는 참조 사진 한 장을 주면 나무 마스크 안쪽과 물 마스크 안쪽의 특징을 따로 평균하고 각 벡터를 L2 정규화한다. 두 번째 사진에 다른 나무가 있다면 그 특징도 나무 대표 벡터를 만드는 데 쓰인다. 그 사진에 얼룩말까지 표시돼 있으면 새 대표 벡터가 하나 생긴다.</p>
