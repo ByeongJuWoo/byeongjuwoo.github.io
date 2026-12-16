@@ -9,9 +9,10 @@
 <p>Conditioning mask generation on every reference can increase computation and favor broad semantic matches over precise contours. SAYD separates region proposal from classification so multiple classes can share the same candidate masks.</p>
 <figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1428" height="606" loading="lazy" alt="The same bird, labeled as a whole or split into parts by changing the demonstrations."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=22">Wang et al. · Fig. 9</a> · The same bird, labeled as a whole or split into parts by changing the demonstrations.</figcaption></figure>
 <h2>2. Architecture</h2>
+<p>SAYD initializes its shared image encoder with pretrained DINOv3 ViT-L weights and <strong>fine-tunes it jointly with the decoder from the start of training</strong>. At test time the weights stay fixed. New examples change the class prototypes, so a new segmentation task requires no gradient updates.</p>
 <p>The model processes the reference images and the query along two paths. The references define the classes, while the query supplies a set of candidate regions. The two paths meet when SAYD assigns class scores to those regions.</p>
 <figure><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="1428" height="324" loading="lazy" alt="Trace the two paths to their first meeting at the classification scores. The alternatives on the right condition the decoder earlier."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=4">Wang et al. · Fig. 4</a> · Trace the two paths to their first meeting at the classification scores. The alternatives on the right condition the decoder earlier.</figcaption></figure>
-<p>A shared DINOv3 ViT-L encodes each image. For each demonstrated class, pool features inside its labeled regions and L2-normalize the resulting vector. Stack K vectors into P of shape K × 256.</p>
+<p>For each demonstrated class, SAYD averages the features inside its labeled regions and L2-normalizes the result. Stacking the K class vectors gives a prototype matrix P of shape K × 256.</p>
 <p>Five demonstrations can describe just two classes. A hundred marked nuclei of the same type still contribute to one prototype. The pooling step discards the individual locations of those nuclei.</p>
 <p>For the query, the decoder reads features at stride 16. A convolutional path upsamples the visual features for dense mask prediction. These two paths serve different resolutions.</p>
 <p>Each of four blocks lets 200 learned queries attend to the query image, exchange information through self-attention and update through an MLP. Each block uses eight heads and width 256.</p>
@@ -27,7 +28,14 @@
 <h2>3. Training</h2>
 <p>The authors repurpose 0.91M images and 11.46M masks from 12 public datasets. Each training episode draws five demonstrations and one query from the same dataset to keep label meanings consistent.</p>
 <p>Random sampling leaves some query classes uncovered. Hungarian matching pairs predicted masks with annotations. The loss combines 20 × classification BCE, 2 × mask focal loss and Dice loss.</p>
-<p>Training uses 512 × 512 images, 128 episodes per batch and 550K AdamW steps. The encoder is fine-tuned during this training. Deployment on a new task uses fixed weights.</p>
+<p>The main run uses AdamW for 550,000 steps. The learning rate warms up to 3 × 10⁻⁴ over 10,000 steps and drops tenfold at step 500,000. Layer-wise decay of 0.75 gives earlier encoder layers smaller updates. All four decoder blocks receive direct supervision.</p><p>Each step processes 128 episodes of five reference images and one query at 512 × 512. This amounts to 70.4 million episodes, or 422.4 million image presentations including repeats. The ablations in §5.3 use shorter 100,000-step runs.</p>
+<h3>Training time estimate</h3>
+<p>The <a href="https://arxiv.org/pdf/2611.29896#page=7">paper</a> and <a href="https://github.com/WangYZ1608/SAYD">public repository</a> do not report GPU count, model or elapsed training time. The estimates below assume an effective 50–100 images per second per GPU, including backpropagation and communication. For scale, a rough dense-training estimate of 6 × 300M encoder parameters × 1,024 patches gives about 1.84 TFLOPs per image. At 50–100 images/s this corresponds to about 92–184 TFLOPs/s of useful encoder work per GPU. This approximation omits attention products and decoder costs and assumes gradients through all six images.</p><div class="table-wrap"><table><caption>Main run only · 422.4M ÷ aggregate images per second</caption>
+<tr><th>Assumed GPUs</th><th>Images/s total</th><th>Elapsed days</th></tr>
+<tr><td>8</td><td>400–800</td><td>6.1–12.2</td></tr>
+<tr><td>16</td><td>800–1,600</td><td>3.1–6.1</td></tr>
+<tr><td>32</td><td>1,600–3,200</td><td>1.5–3.1</td></tr>
+</table></div><p>These scenarios require roughly 1,170–2,350 GPU-hours assuming linear scaling. For a measured step time of t seconds, the main run takes 550,000 × t / 86,400 days. Table 3 measures inference on a single prompt–query pair, so its timing cannot be substituted for t.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="Training domains and held-out tasks share the same image–mask interface."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · Training domains and held-out tasks share the same image–mask interface.</figcaption></figure>
 <h3>Classes missing from the demonstrations</h3>
 <p>The authors use <em>ignota</em> for classes that appear in the query but have no labeled example in the reference set. A zebra can be unknown in one episode and a target in the next, depending on the demos.</p>
@@ -78,7 +86,68 @@
 <p>A single prototype also compresses diverse appearances. A useful follow-up would compare one mean vector against several prototypes per class while holding the candidate masks fixed.</p>
 <hr>
 <h2 class="questions" lang="en">My Questions</h2>
-<details><summary>Could two images teach each other which regions to segment without labeled demonstrations?</summary><p>SAYD needs a labeled reference to construct each prototype. Swapping query and reference still requires masks on the new reference. A bidirectional approach would need to infer correspondences from both sets of proposals and learn when no shared region exists.</p><p>One experiment would match proposals in both directions, keep mutual matches and test whether the same regions remain paired under new crops. A shared background can also pass this test, so evaluation should include unrelated pairs and pairs with different backgrounds. This is a research direction beyond the paper’s experiments.</p></details>
+<details><summary>1. What explains SAYD’s advantage over INSID3 and SAM 3? Is it the data, the backbone or the training objective?</summary>
+<p><strong>The strongest evidence favors adapting the representation to the actual matching task.</strong> <a href="https://arxiv.org/abs/2603.28480">INSID3</a> already shows that frozen DINOv3 features support correspondence from an annotated example. Its matching procedure needs no task training, but it still receives visual supervision at inference. SAYD learns which regions to propose and how to compare them with a changing set of labeled examples.</p>
+<div class="table-wrap"><table><caption>Table 1 · Selected semantic mIoU results</caption>
+<tr><th>Model</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
+<tr><td>SAM 3 (text)</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
+<tr><td>INSID3</td><td>15.28</td><td>18.35</td><td>19.85</td><td>2.63</td></tr>
+<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
+</table></div>
+<p>On Cell and Ant, masks show the visual criteria directly. On GTA and DRAM, SAM 3 with text leads. The comparison mixes prompt types, and the authors run single-class INSID3 separately for each class. It cannot isolate the effect of training data volume.</p>
+<div class="table-wrap"><table><caption>Controlled comparisons · Tables 4, 5 and 8</caption>
+<tr><th>Change</th><th>Metric</th><th>Before → after</th></tr>
+<tr><td>Frozen → tuned DINOv3</td><td>DRAM mIoU</td><td>1.83 → 59.20</td></tr>
+<tr><td>Ignore → supervise ignota</td><td>DRAM mIoU</td><td>54.25 → 59.20</td></tr>
+<tr><td>Prototype input → query only</td><td>Boundary SQ</td><td>62.58 → 76.05</td></tr>
+</table></div>
+<p>Freezing the encoder inside SAYD does not reproduce INSID3. It tests whether SAYD’s own decoder can use a fixed representation. The result supports joint adaptation. The other experiments point to two complementary effects, learning to reject poor matches and keeping class cues out of boundary prediction.</p>
+<p>Training and inference share the same reference-to-query computation. Training uses five references and often leaves classes uncovered. The main evaluation uses roughly ten references chosen to cover all classes. No matched experiment varies only the degree of alignment or dataset size, so their separate contributions remain open.</p>
+</details>
+<details><summary>2. Does SAYD pool the prompt mask and train the decoder to reconstruct the encoder embedding?</summary>
+<p>The closest description is <strong>masked average pooling</strong>. A bounding box around a dog’s face may contain grass. A mask excludes those pixels from the average. SAYD averages features over the labeled region and normalizes the result. The source features come from the fine-tuned encoder and its projection, so the prototype is already task-adapted.</p>
+<div class="table-wrap"><table><caption>§4.1 and Appendix B · Two embedding spaces</caption>
+<tr><th>Vector</th><th>Source</th><th>Compared with</th></tr>
+<tr><td>Pₖ</td><td>Masked mean → L2 norm</td><td>Qcls</td></tr>
+<tr><td>Qcls</td><td>4 blocks → classification MLP</td><td>K class prototypes</td></tr>
+<tr><td>Qmap</td><td>4 blocks → mask MLP</td><td>Dense query features E</td></tr>
+</table></div>
+<p>For candidate i and class k, the logit is <code>τ · cos(Qclsᵢ, Pₖ) + β</code>. BCE rewards a high score for the correct class and low scores for the others. Many vectors can satisfy those inequalities without equaling Pₖ. There is no reconstruction loss forcing Qclsᵢ to reproduce a particular encoder vector.</p>
+<p>The spatial branch computes <code>E × Qmapᵀ</code>. Its focal and Dice losses supervise the resulting pixels. Sharing a 256-dimensional width lets the dot products work. It does not imply that the two MLPs learn interchangeable vectors.</p>
+</details>
+<details><summary>3. How closely does SAYD follow Mask2Former at the layer, tensor and loss level?</summary>
+<p>Both use a single stack of mask-query decoder blocks. Each block applies masked cross-attention to image features, self-attention among queries and a feed-forward network. The comparison below fixes Mask2Former to its official COCO panoptic R50 configuration. Shapes omit the batch dimension and precede final resizing.</p>
+<div class="table-wrap"><table><caption>Decoder internals · H × W input</caption>
+<tr><th>Component</th><th>Mask2Former R50</th><th>SAYD ViT-L</th></tr>
+<tr><td>Pixel features</td><td>6-layer deformable encoder + feature pyramid</td><td>Final ViT map + 4× convolutional upsampling</td></tr>
+<tr><td>Cross-attention K/V</td><td>Stride 32 → 16 → 8, repeated 3 times</td><td>Stride 16 in all blocks</td></tr>
+<tr><td>Mask decoder</td><td>9 blocks</td><td>4 blocks</td></tr>
+<tr><td>Query tensor</td><td>100 × 256</td><td>200 × 256</td></tr>
+<tr><td>Attention heads</td><td>8</td><td>8</td></tr>
+<tr><td>Mask logits</td><td>100 × H/4 × W/4</td><td>200 × H/4 × W/4</td></tr>
+<tr><td>Class logits</td><td>100 × 134 (133 + ∅)</td><td>200 × K</td></tr>
+<tr><td>Class head</td><td>Linear + softmax</td><td>Qcls × Pᵀ, scale + bias</td></tr>
+<tr><td>Classification loss</td><td>2 × CE, ∅ weight 0.1</td><td>20 × BCE</td></tr>
+<tr><td>Mask loss</td><td>5 × pixel BCE + 5 × Dice</td><td>2 × focal + Dice</td></tr>
+<tr><td>Auxiliary supervision</td><td>Initial prediction + 9 blocks</td><td>All 4 blocks</td></tr>
+</table></div>
+<p>Mask2Former sets <code>DEC_LAYERS=10</code> because it also supervises a prediction before the first block. The implementation subtracts one when constructing the stack. The six deformable encoder layers in the pixel decoder are a separate count.</p>
+<p>At 512 × 512, Mask2Former cycles through 256, 1,024 and 4,096 spatial keys. SAYD reads 1,024 positions in every block. Both predict masks on a 128 × 128 grid. In SAYD the prompt prototypes enter only the class head, so adding classes expands the last axis of the classification tensor without adding mask queries.</p>
+<div class="resources"><a href="https://arxiv.org/pdf/2611.29896#page=19">SAYD · Appendix B</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/configs/coco/panoptic-segmentation/maskformer2_R50_bs16_50ep.yaml">Mask2Former · COCO config</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/mask2former/modeling/transformer_decoder/mask2former_transformer_decoder.py">Decoder</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/mask2former/modeling/criterion.py">Losses</a></div>
+</details>
+<details><summary>4. Can the same pixels belong to a dog and its face? Where do queries and prototypes compete?</summary>
+<p><strong>Mask queries compete for training assignments.</strong> Hungarian matching assigns each annotated segment to one prediction. Two queries that duplicate the same dog cannot both claim that target. The unmatched one receives negative classification supervision. Self-attention lets the queries communicate, but there is no softmax across all 200 masks that gives each pixel to a single query at this stage.</p>
+<p><strong>Candidate masks may overlap.</strong> Each query scores the pixel grid independently. One mask can cover the dog and another can cover its face. Across training examples, annotations at different granularities can reward both kinds of proposals. Figure 9 shows that changing demonstrations changes the selected granularity. It does not establish that particular query indices specialize in parts or that nested masks were jointly annotated in one image.</p>
+<div class="table-wrap"><table><caption>Illustrative calibrated logits, not model measurements</caption>
+<tr><th>Candidate</th><th>Dog</th><th>Face</th><th>Decision</th></tr>
+<tr><td>Whole dog</td><td>2.4</td><td>1.8</td><td>Dog</td></tr>
+<tr><td>Face</td><td>1.9</td><td>2.2</td><td>Face</td></tr>
+<tr><td>Grass</td><td>−0.8</td><td>−1.1</td><td>Reject</td></tr>
+</table></div>
+<p><strong>Prototype scores can both be high.</strong> Pooling the whole dog includes its face, so the two averages can point in similar directions. BCE applies separate sigmoid losses. A positive score for one class does not mathematically force the other down, although a negative label for that class supplies a training penalty.</p>
+<p>At inference the competition is within each row. The largest nonnegative logit wins. If only the dog prototype is supplied, the face candidate in this example would also pass as a dog. The classifier alone cannot guarantee the right granularity. Candidate overlap, the winning class per candidate and the final nonoverlapping panoptic map are three separate issues.</p>
+</details>
+<details><summary>5. Could two images teach each other which regions to segment without labeled demonstrations?</summary><p>SAYD needs a labeled reference to construct each prototype. Swapping query and reference still requires masks on the new reference. A bidirectional approach would need to infer correspondences from both sets of proposals and learn when no shared region exists.</p><p>One experiment would match proposals in both directions, keep mutual matches and test whether the same regions remain paired under new crops. A shared background can also pass this test, so evaluation should include unrelated pairs and pairs with different backgrounds. This is a research direction beyond the paper’s experiments.</p></details>
 </section>
 <section data-content-language="ko" lang="ko" hidden>
 <h2>1. 연구 배경과 목적</h2>
@@ -87,9 +156,10 @@
 <p>마스크 생성 단계에서 참조 특징을 함께 처리하면 연산량이 늘고 세밀한 경계보다 의미상 비슷한 넓은 영역에 집중할 수 있다. SAYD는 영역 후보 생성과 분류를 분리해 여러 클래스가 같은 후보를 공유하게 한다.</p>
 <figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1428" height="606" loading="lazy" alt="같은 새를 예시에 따라 한 덩어리로 분할하거나 부위별로 나눈다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=22">Wang et al. · Fig. 9</a> · 같은 새를 예시에 따라 한 덩어리로 분할하거나 부위별로 나눈다.</figcaption></figure>
 <h2>2. 모델 구조</h2>
+<p>SAYD는 사전 학습된 DINOv3 ViT-L로 공유 이미지 인코더를 초기화하고, <strong>학습 시작부터 디코더와 함께 인코더를 미세 조정한다.</strong> 추론 시에는 가중치를 고정한다. 새 예시가 들어오면 클래스별 대표 벡터가 바뀌므로 새로운 분할 과제마다 모델을 다시 학습할 필요가 없다.</p>
 <p>모델은 참조 이미지와 분할할 이미지를 두 경로로 처리한다. 참조 이미지에서는 클래스의 기준을 만들고, 분할할 이미지에서는 영역 후보를 찾는다. 각 후보가 어느 클래스에 속하는지 점수를 계산할 때 두 경로가 만난다.</p>
 <figure><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="1428" height="324" loading="lazy" alt="두 경로는 분류 점수를 계산할 때 만난다. 오른쪽 비교 모델은 디코더에서 더 일찍 예시를 사용한다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=4">Wang et al. · Fig. 4</a> · 두 경로는 분류 점수를 계산할 때 만난다. 오른쪽 비교 모델은 디코더에서 더 일찍 예시를 사용한다.</figcaption></figure>
-<p>공유 DINOv3 ViT-L로 각 이미지를 인코딩한다. 클래스별로 마스크 안의 특징을 평균 내고 L2 정규화한다. K개 대표 벡터를 쌓은 P의 크기는 K × 256이다.</p>
+<p>클래스별로 마스크 안의 특징을 평균 내고 L2 정규화한다. K개 대표 벡터를 쌓은 P의 크기는 K × 256이다.</p>
 <p>예시 다섯 장에 클래스가 두 개뿐일 수 있다. 같은 유형의 핵을 100개 표시해도 대표 벡터는 하나다. 평균을 내면서 핵 각각의 좌표는 사라진다.</p>
 <p>쿼리 디코더는 입력 해상도의 1/16인 특징 맵을 읽는다. 별도의 합성곱 경로는 픽셀별 마스크 예측을 위해 특징 해상도를 높인다.</p>
 <p>4개 블록마다 학습된 쿼리 200개가 대상 이미지의 특징을 조회하고 self-attention으로 정보를 교환한 뒤 MLP로 갱신된다. 헤드는 8개, 특징 차원은 256이다.</p>
@@ -105,7 +175,14 @@
 <h2>3. 학습 방법</h2>
 <p>공개 데이터셋 12개의 이미지 91만 장과 마스크 1,146만 개를 사용한다. 라벨 의미가 일치하도록 한 학습 사례의 예시 5장과 쿼리 1장을 같은 데이터셋에서 뽑는다.</p>
 <p>무작위로 뽑으면 일부 쿼리 클래스가 예시에서 빠진다. 헝가리안 매칭으로 예측과 정답을 연결한다. 총손실은 분류 BCE의 20배, 마스크 focal 손실의 2배, Dice 손실의 합이다.</p>
-<p>512 × 512 이미지로 배치당 128개 사례를 구성해 AdamW로 55만 스텝 학습한다. 이 과정에서 인코더도 미세 조정한다. 새 과제를 풀 때는 가중치를 고정한다.</p>
+<p>본 학습은 AdamW로 55만 스텝 진행한다. 첫 1만 스텝 동안 학습률을 3 × 10⁻⁴까지 올리고 50만 스텝에서 10분의 1로 낮춘다. 인코더는 층별 학습률 감쇠 계수 0.75를 적용해 앞쪽 층일수록 작게 갱신한다. 디코더는 네 블록 모두에서 손실을 계산한다.</p><p>한 스텝은 예시 5장과 쿼리 1장으로 구성된 사례 128개를 처리한다. 해상도는 모두 512 × 512다. 전체로는 7,040만 사례이며, 같은 이미지가 반복해서 쓰인 횟수까지 세면 총 4억 2,240만 장을 처리한다. 5.3절의 비교 실험은 각각 10만 스텝으로 짧게 학습했다.</p>
+<h3>학습 시간 추정</h3>
+<p><a href="https://arxiv.org/pdf/2611.29896#page=7">논문</a>과 <a href="https://github.com/WangYZ1608/SAYD">공개 저장소</a>에는 GPU 기종·대수·실제 학습 시간이 명시돼 있지 않다. 아래는 역전파와 통신을 포함해 GPU 한 장이 초당 이미지 50~100장을 처리한다고 가정한 계산이다. 처리량 가정의 규모를 가늠하기 위해 인코더 연산량을 6 × 약 3억 파라미터 × 1,024패치로 근사하면 이미지당 약 1.84 TFLOPs다. 초당 50~100장이면 GPU당 인코더 연산을 초당 약 92~184 TFLOPs 처리하는 셈이다. 여섯 장 모두 역전파한다고 가정한 근사치로, 어텐션 행렬 곱과 디코더 비용은 계산에서 뺐다.</p><div class="table-wrap"><table><caption>본 학습 1회 기준 · 4억 2,240만 장 ÷ 전체 초당 처리량</caption>
+<tr><th>가정한 GPU 수</th><th>전체 처리량(장/초)</th><th>소요 일수</th></tr>
+<tr><td>8</td><td>400–800</td><td>6.1–12.2</td></tr>
+<tr><td>16</td><td>800–1,600</td><td>3.1–6.1</td></tr>
+<tr><td>32</td><td>1,600–3,200</td><td>1.5–3.1</td></tr>
+</table></div><p>선형 확장을 가정하면 약 1,170~2,350 GPU·시간이다. 실제 한 스텝에 t초가 걸린다면 본 학습 일수는 550,000 × t ÷ 86,400이다. 논문 표 3의 시간은 예시와 쿼리 한 쌍의 추론 시간이라 이 식의 t에 넣을 수 없다.</p>
 <figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1428" height="474" loading="lazy" alt="학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=1">Wang et al. · Fig. 1</a> · 학습 도메인과 새로운 평가 과제 모두 이미지·마스크 쌍으로 기준을 준다.</figcaption></figure>
 <h3>참조 예시에 없는 클래스 처리</h3>
 <p>논문은 쿼리에는 있지만 예시에 없는 클래스들을 <em>ignota</em>라고 부른다. 얼룩말은 이번 예시에 없으면 미지의 대상이고 다음 예시에 등장하면 분할 대상이다.</p>
@@ -156,6 +233,67 @@
 <p>클래스당 대표 벡터 하나로 다양한 외형을 압축하는 것도 한계다. 후보를 고정하고 클래스별 평균 벡터 하나와 여러 대표 벡터를 비교하는 후속 실험을 생각할 수 있다.</p>
 <hr>
 <h2 class="questions" lang="en">My Questions</h2>
-<details><summary>라벨 없이 두 이미지가 서로의 분할 기준을 정하도록 자기지도 학습할 수 있을까?</summary><p>SAYD는 대표 벡터를 만들 때 참조 마스크가 필요하다. 두 이미지의 역할을 바꾸더라도 새 참조 이미지에 마스크가 있어야 한다. 양방향으로 확장하려면 양쪽의 후보에서 대응 관계를 추론하고 공통 영역이 없는 경우도 구별해야 한다.</p><p>한 가지 실험은 양쪽에서 서로를 선택한 후보 쌍을 남기고, 이미지를 다시 잘라도 같은 영역이 대응하는지 확인하는 것이다. 공통 배경도 이 조건을 만족할 수 있으므로 무관한 이미지 쌍과 배경이 다른 쌍도 평가에 포함해야 한다. 논문에서 검증한 결과가 아니라 후속 연구 아이디어다.</p></details>
+<details><summary>1. SAYD가 INSID3와 SAM 3를 앞선 비결은 DINOv3, 데이터 규모, 학습과 추론의 일치 중 무엇일까?</summary>
+<p><strong>가장 강한 근거는 실제 매칭 과제에 맞춰 특징 표현까지 학습한 효과다.</strong> <a href="https://arxiv.org/abs/2603.28480">INSID3</a>는 고정한 DINOv3 특징만으로도 예시와 쿼리 사이의 대응 관계를 찾을 수 있음을 보였다. 별도 학습이 필요 없다는 의미에서 training-free지만 추론할 때는 라벨이 있는 예시를 받는다. SAYD는 어떤 영역을 후보로 만들지, 매번 달라지는 예시와 어떻게 비교할지까지 학습한다.</p>
+<div class="table-wrap"><table><caption>표 1 · 의미 분할 mIoU 발췌</caption>
+<tr><th>모델</th><th>GTA</th><th>DRAM</th><th>Ant</th><th>Cell</th></tr>
+<tr><td>SAM 3 (text)</td><td>54.34</td><td>67.62</td><td>9.36</td><td>0.00</td></tr>
+<tr><td>INSID3</td><td>15.28</td><td>18.35</td><td>19.85</td><td>2.63</td></tr>
+<tr><td>SAYD</td><td>52.95</td><td>58.07</td><td>32.04</td><td>22.43</td></tr>
+</table></div>
+<p>Cell과 Ant에서는 마스크로 구분 기준을 직접 보여주는 방식이 유리했다. 반면 GTA와 DRAM에서는 텍스트를 받은 SAM 3가 앞선다. 모델마다 입력 정보가 다르고 단일 클래스 방식인 INSID3는 클래스별로 실행해 합쳤다. 이 순위만으로 데이터 양의 효과를 분리할 수 없다.</p>
+<div class="table-wrap"><table><caption>조건을 바꿔 확인한 효과 · 표 4, 5, 8</caption>
+<tr><th>변경한 조건</th><th>지표</th><th>변경 전 → 후</th></tr>
+<tr><td>DINOv3 고정 → 미세 조정</td><td>DRAM mIoU</td><td>1.83 → 59.20</td></tr>
+<tr><td>미지 영역 무시 → 음성 학습</td><td>DRAM mIoU</td><td>54.25 → 59.20</td></tr>
+<tr><td>후보 생성에 대표 벡터 사용 → 쿼리만 사용</td><td>Boundary SQ</td><td>62.58 → 76.05</td></tr>
+</table></div>
+<p>SAYD의 인코더를 고정해도 INSID3가 재현되지는 않는다. 이 실험은 SAYD 디코더가 고정된 특징을 얼마나 잘 활용하는지 검증한다. 결과는 공동 학습의 중요성을 보여준다. 나머지 실험은 부적절한 매칭을 거부하는 학습과 경계 예측에서 클래스 정보를 분리하는 설계가 각각 기여한다는 근거다.</p>
+<p>학습과 추론 모두 예시로 분류 기준을 만들고 쿼리 후보에 적용한다는 점에서 일치한다. 다만 학습은 무작위 예시 5장이라 빠지는 클래스가 있고, 본 평가는 전체 클래스를 덮도록 약 10장을 고른다. 데이터 양이나 학습·추론 조건의 일치 정도만 따로 바꾼 실험은 없어 두 요인의 기여도를 분리할 수 없다.</p>
+</details>
+<details><summary>2. 프롬프트 마스크로 ROI 풀링한다면 디코더가 결국 인코더 임베딩으로 회귀하는 건가?</summary>
+<p>가장 정확한 표현은 <strong>마스크 기반 평균 풀링</strong>이다. 강아지 얼굴을 둘러싼 사각형에는 잔디가 포함될 수 있지만, 얼굴 마스크로 평균을 내면 잔디 위치는 빠진다. 이때 평균을 내는 대상은 이미 미세 조정과 투영을 거친 특징이다. 따라서 대표 벡터부터 분할 과제에 맞춰 학습된 표현이다.</p>
+<div class="table-wrap"><table><caption>4.1절과 부록 B · 각 벡터의 비교 대상</caption>
+<tr><th>벡터</th><th>생성 경로</th><th>비교 대상</th></tr>
+<tr><td>Pₖ</td><td>마스크 내부 평균 → L2 정규화</td><td>Qcls</td></tr>
+<tr><td>Qcls</td><td>블록 4개 → 분류 MLP</td><td>클래스 대표 벡터 K개</td></tr>
+<tr><td>Qmap</td><td>블록 4개 → 마스크 MLP</td><td>쿼리의 픽셀별 특징 E</td></tr>
+</table></div>
+<p>후보 i와 클래스 k의 로짓은 <code>τ · cos(Qclsᵢ, Pₖ) + β</code>다. BCE는 정답과의 점수를 올리고 나머지 점수를 낮춘다. 이 조건을 만족하는 벡터는 여러 개이며 Pₖ와 완전히 같을 필요가 없다. 특정 인코더 출력을 복원하도록 강제하는 회귀 손실은 없다.</p>
+<p>공간 분기는 <code>E × Qmapᵀ</code>로 마스크를 만들고 픽셀에 focal·Dice 손실을 적용한다. 두 MLP 출력이 모두 256차원인 것은 각각의 내적을 위한 조건이다. 두 출력의 역할이 같다는 뜻은 아니다.</p>
+</details>
+<details><summary>3. Mask2Former와 실제로 다른 부분은? 디코더 개수, 입출력 텐서, 손실 비교</summary>
+<p>두 모델 모두 마스크 쿼리를 갱신하는 디코더 스택 하나를 쓴다. 각 블록은 이미지 특징에 대한 masked cross-attention, 쿼리 간 self-attention, FFN 순서다. 아래는 Mask2Former 공식 COCO 파놉틱 R50 설정과 비교한 것이다. 배치 차원은 생략했고 마스크 크기는 최종 리사이즈 전 기준이다.</p>
+<div class="table-wrap"><table><caption>디코더 내부 구조 · H × W 입력</caption>
+<tr><th>구성</th><th>Mask2Former R50</th><th>SAYD ViT-L</th></tr>
+<tr><td>픽셀 특징</td><td>6층 변형 어텐션 인코더와 특징 피라미드</td><td>ViT 마지막 특징 맵과 합성곱 4배 업샘플링</td></tr>
+<tr><td>Cross-attention K/V</td><td>stride 32 → 16 → 8을 세 번 반복</td><td>모든 블록에서 stride 16</td></tr>
+<tr><td>마스크 디코더</td><td>9개 블록</td><td>4개 블록</td></tr>
+<tr><td>쿼리 텐서</td><td>100 × 256</td><td>200 × 256</td></tr>
+<tr><td>어텐션 헤드</td><td>8</td><td>8</td></tr>
+<tr><td>마스크 로짓</td><td>100 × H/4 × W/4</td><td>200 × H/4 × W/4</td></tr>
+<tr><td>분류 로짓</td><td>100 × 134 (133 + ∅)</td><td>200 × K</td></tr>
+<tr><td>분류 헤드</td><td>선형층과 softmax</td><td>Qcls × Pᵀ에 배율과 편향 적용</td></tr>
+<tr><td>분류 손실</td><td>2 × CE, 빈 클래스 가중치 0.1</td><td>20 × BCE</td></tr>
+<tr><td>마스크 손실</td><td>5 × 픽셀 BCE + 5 × Dice</td><td>2 × focal + Dice</td></tr>
+<tr><td>중간 손실</td><td>초기 예측과 9개 블록</td><td>4개 블록 모두</td></tr>
+</table></div>
+<p>Mask2Former 설정의 <code>DEC_LAYERS=10</code>에는 첫 블록에 들어가기 전의 예측도 포함된다. 실제 스택을 만들 때는 1을 빼므로 블록은 9개다. 픽셀 디코더에 있는 변형 어텐션 인코더 6층은 별개다.</p>
+<p>512 × 512 입력에서 Mask2Former는 256개, 1,024개, 4,096개의 공간 위치를 번갈아 조회한다. SAYD는 매 블록 1,024개 위치를 읽는다. 둘 다 128 × 128 격자에서 마스크를 예측한다. SAYD는 대표 벡터가 분류 헤드에만 들어가므로 클래스를 늘려도 마스크 쿼리 수는 그대로이고 분류 텐서의 마지막 축만 늘어난다.</p>
+<div class="resources"><a href="https://arxiv.org/pdf/2611.29896#page=19">SAYD · Appendix B</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/configs/coco/panoptic-segmentation/maskformer2_R50_bs16_50ep.yaml">Mask2Former · COCO config</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/mask2former/modeling/transformer_decoder/mask2former_transformer_decoder.py">Decoder</a><a href="https://github.com/facebookresearch/Mask2Former/blob/main/mask2former/modeling/criterion.py">Losses</a></div>
+</details>
+<details><summary>4. 마스크 쿼리와 대표 벡터는 각각 경쟁하나? 강아지 전체와 얼굴을 어떻게 함께 표현할까?</summary>
+<p><strong>마스크 쿼리는 학습할 때 정답을 배정받는 과정에서 경쟁한다.</strong> 헝가리안 매칭은 정답 영역 하나에 예측 하나를 연결한다. 두 쿼리가 같은 강아지를 중복 예측해도 둘 다 그 정답을 받을 수 없다. 매칭되지 않은 쿼리는 분류에서 음성으로 학습된다. 쿼리끼리 self-attention으로 정보를 주고받지만 이 단계에서 200개 마스크에 걸쳐 softmax로 픽셀 소유권을 나누지는 않는다.</p>
+<p><strong>후보 마스크끼리는 겹칠 수 있다.</strong> 쿼리마다 픽셀 점수를 따로 계산하므로 한 후보가 강아지 전체를, 다른 후보가 얼굴을 덮을 수 있다. 여러 학습 사례에서 서로 다른 단위의 정답을 접하면 두 종류의 후보를 만드는 데 도움이 될 수 있다. 그림 9는 예시를 바꾸면 선택되는 단위가 달라진다는 결과다. 특정 쿼리가 부위를 전담한다거나 한 이미지에서 중첩된 정답을 동시에 학습했다는 증거까지 제공하지는 않는다.</p>
+<div class="table-wrap"><table><caption>동작 설명용 가상 로짓 · 실측값 아님</caption>
+<tr><th>후보</th><th>강아지</th><th>얼굴</th><th>선택</th></tr>
+<tr><td>전체</td><td>2.4</td><td>1.8</td><td>강아지</td></tr>
+<tr><td>얼굴</td><td>1.9</td><td>2.2</td><td>얼굴</td></tr>
+<tr><td>잔디</td><td>−0.8</td><td>−1.1</td><td>거부</td></tr>
+</table></div>
+<p><strong>두 대표 벡터와의 점수가 동시에 높을 수 있다.</strong> 강아지 전체를 평균 낼 때 얼굴 특징도 포함되므로 두 벡터의 방향이 비슷해질 수 있다. BCE는 클래스별 sigmoid에 독립적으로 손실을 준다. 한쪽 점수가 커진다고 다른 쪽이 수학적으로 낮아지지는 않는다. 다만 다른 쪽이 음성 정답이면 높은 점수에 손실이 부과된다.</p>
+<p>추론에서는 각 행에서 가장 높은 점수의 클래스가 이기고, 모두 음수면 거부한다. 위 예에서 강아지 대표 벡터만 남기면 얼굴 후보도 강아지로 통과한다. 따라서 분류만으로 원하는 단위가 보장되지는 않는다. 후보끼리 겹칠 수 있다는 것, 후보별로 클래스 하나를 고른다는 것, 최종 파놉틱 결과에서 픽셀마다 라벨 하나를 남긴다는 것은 서로 다른 단계다.</p>
+</details>
+<details><summary>5. 라벨 없이 두 이미지가 서로의 분할 기준을 정하도록 자기지도 학습할 수 있을까?</summary><p>SAYD는 대표 벡터를 만들 때 참조 마스크가 필요하다. 두 이미지의 역할을 바꾸더라도 새 참조 이미지에 마스크가 있어야 한다. 양방향으로 확장하려면 양쪽의 후보에서 대응 관계를 추론하고 공통 영역이 없는 경우도 구별해야 한다.</p><p>한 가지 실험은 양쪽에서 서로를 선택한 후보 쌍을 남기고, 이미지를 다시 잘라도 같은 영역이 대응하는지 확인하는 것이다. 공통 배경도 이 조건을 만족할 수 있으므로 무관한 이미지 쌍과 배경이 다른 쌍도 평가에 포함해야 한다. 논문에서 검증한 결과가 아니라 후속 연구 아이디어다.</p></details>
 </section>
 <div class="resources"><a href="https://arxiv.org/pdf/2611.29896">Paper · Wang et al.</a><a href="https://github.com/WangYZ1608/SAYD">Official code</a><a href="/blog/sam3/">SAM 3 review</a><a href="/blog/">All posts</a></div></article></main><footer>© 2026 Byeongju Woo</footer></body></html>
