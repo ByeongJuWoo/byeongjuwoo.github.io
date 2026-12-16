@@ -27,9 +27,35 @@
 <tr><td>Decoder × 6</td><td>200 queries + presence token</td><td>Boxes, masks, scores</td></tr>
 <tr><td>Tracker</td><td>Prior masks and object memory</td><td>Propagated masks with IDs</td></tr>
 </table></div>
-<h3>Separating recognition from localization</h3>
-<p>An image of players in white can yield excellent person masks even when the prompt asks for players in red. SAM 3 gives the decoder a shared presence token to estimate whether the requested concept occurs anywhere in the image. It multiplies that probability by each query’s conditional match score.</p>
-<p>All candidates receive the same multiplier. A low presence score can suppress an entire set of false detections, but it cannot change their relative ranking or redraw a boundary. Those decisions still depend on the individual queries and the mask head.</p>
+<h3 id="scores-en">What does SAM 3 return for one text prompt?</h3>
+<p>Suppose the prompt is <strong>“player in red”</strong>. One image and one phrase produce one presence score, 200 candidate scores and a separate map for each candidate. The first answers “Is anyone in red here?” The second asks “If so, is this candidate one of them?” The map tells us which pixels belong to that player.</p>
+<div class="table-wrap"><table>
+<caption>Raw outputs of <code>forward_grounding()</code> · one image, one concept, default 1008 × 1008 input</caption>
+<tr><th>Tensor</th><th>Shape</th><th>Meaning</th></tr>
+<tr><td><code>presence_logit_dec</code></td><td>[1, 1]</td><td>One global logit from the decoder’s presence token. All 200 candidates share it.</td></tr>
+<tr><td><code>pred_logits</code></td><td>[1, 200, 1]</td><td>One conditional match logit per object query. The last axis represents the requested concept.</td></tr>
+<tr><td><code>pred_boxes</code></td><td>[1, 200, 4]</td><td>Normalized center x, center y, width and height per candidate.</td></tr>
+<tr><td><code>pred_masks</code></td><td>[1, 200, 288, 288]</td><td>Pixel logits for each individual candidate.</td></tr>
+<tr><td><code>semantic_seg</code></td><td>[1, 1, 288, 288]</td><td>A separate head predicts one concept-wide map covering all players in red.</td></tr>
+</table></div>
+<p><strong>Which candidates survive?</strong> The image processor applies a sigmoid to each logit and multiplies the two probabilities. Its <code>scores</code> measure confidence in a detection. They do not estimate the mask’s IoU.</p>
+<div class="flow"><code>score[i] = sigmoid(presence_logit_dec) × sigmoid(pred_logits[i])</code></div>
+<div class="table-wrap"><table>
+<caption>Illustrative probabilities · three of 200 candidates · default threshold &gt; 0.5</caption>
+<tr><th>Query</th><th>Presence</th><th>Instance</th><th>Score</th><th>Keep?</th></tr>
+<tr><td>A</td><td>0.80</td><td>0.95</td><td>0.76</td><td>Yes</td></tr>
+<tr><td>B</td><td>0.80</td><td>0.75</td><td>0.60</td><td>Yes</td></tr>
+<tr><td>C</td><td>0.80</td><td>0.60</td><td>0.48</td><td>No</td></tr>
+</table></div>
+<p>If presence falls to 0.40, even a perfect instance score cannot clear 0.5. A shared multiplier changes which candidates survive while preserving their order and mask boundaries.</p>
+<p><strong>What reaches the caller?</strong> Suppose only A and B survive. For an original image of height H and width W, <code>Sam3Processor.set_text_prompt()</code> returns a state with these prediction fields.</p>
+<ul>
+<li><code>scores [2]</code> = [0.76, 0.60]. <code>boxes [2, 4]</code> gives the corresponding corners in original-image pixels, ordered x₀, y₀, x₁, y₁.</li>
+<li><code>masks_logits [2, 1, H, W]</code> contains <strong>probabilities</strong> despite its name. The processor resizes the raw mask logits, then applies sigmoid. Applying it again would distort the values.</li>
+<li><code>masks [2, 1, H, W]</code> contains Boolean masks. A separate threshold of 0.5 decides which pixels belong to each retained player.</li>
+</ul>
+<p>To inspect presence, individual logits or the semantic map separately, read the raw model output. For K-class OVSS, the authors reuse image features and predict instances per concept. They filter by presence, mask scores and area to assemble one H × W label map. Appendix F.1 leaves the exact overlap rule unspecified.</p>
+<div class="resources"><a href="https://arxiv.org/pdf/2511.16719#page=20">Paper §C.2</a><a href="https://arxiv.org/pdf/2511.16719#page=45">OVSS §F.1</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/sam3_image.py#L315-L339">Detector</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/maskformer_segmentation.py#L297-L315">Mask heads</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/sam3_image_processor.py#L165-L201">Sam3Processor</a></div>
 <h3>Detection and tracking in video</h3>
 <p>An object query is a candidate slot. Its index can change between frames. Persistent IDs come from associating current detections with propagated masks by IoU.</p>
 <p>Unmatched detections can start tracks. Repeated misses reduce track confidence. The tracker periodically takes a high-confidence detection as a fresh mask prompt to correct drift after occlusion.</p>
@@ -107,9 +133,35 @@
 <tr><td>Decoder × 6</td><td>쿼리 200개와 존재 토큰</td><td>박스, 마스크, 점수</td></tr>
 <tr><td>Tracker</td><td>이전 마스크와 객체 메모리</td><td>ID를 유지한 마스크</td></tr>
 </table></div>
-<h3>개념의 존재 여부와 위치를 분리하는 이유</h3>
-<p>흰 유니폼을 입은 선수만 있는 사진에서도 사람의 윤곽은 정확히 찾을 수 있다. 하지만 요청이 ‘빨간 유니폼을 입은 선수’라면 정답은 빈 집합이다. SAM 3는 디코더에 공통 presence token을 넣어 이미지 전체에 해당 개념이 존재할 확률을 예측한다. 이 확률을 각 쿼리의 조건부 일치 점수에 곱한다.</p>
-<p>모든 후보에 같은 값을 곱하므로 존재 확률이 낮으면 오검출 전체를 억제할 수 있다. 후보 사이의 순위나 마스크 경계는 그대로다. 어떤 선수가 조건에 맞고 어디까지가 그 선수의 영역인지는 개별 쿼리와 마스크 헤드가 결정한다.</p>
+<h3 id="scores-ko">텍스트 하나를 넣으면 어떤 점수와 마스크가 나올까?</h3>
+<p>사진 한 장에 <strong>‘빨간 유니폼을 입은 선수’</strong>라고 입력해 보자. 사진 전체에 대해 ‘그런 선수가 있는가?’를 한 번 판단한다. 이어 후보 200개 각각에 ‘있다면 이 후보가 그 선수인가?’라는 점수를 매긴다. 마지막으로 후보마다 ‘어느 픽셀까지 이 선수인가?’를 나타내는 지도가 있다.</p>
+<div class="table-wrap"><table>
+<caption><code>forward_grounding()</code> 원출력 · 이미지 1장, 개념 1개, 기본 입력 1008 × 1008</caption>
+<tr><th>텐서</th><th>크기</th><th>의미</th></tr>
+<tr><td><code>presence_logit_dec</code></td><td>[1, 1]</td><td>존재 토큰에서 나온 로짓 하나. 후보 200개가 공유한다.</td></tr>
+<tr><td><code>pred_logits</code></td><td>[1, 200, 1]</td><td>객체 쿼리마다 조건부 일치 로짓 한 개. 마지막 차원 1은 지금 요청한 개념 하나를 뜻한다.</td></tr>
+<tr><td><code>pred_boxes</code></td><td>[1, 200, 4]</td><td>후보별 박스의 중심 x, 중심 y, 너비, 높이. 이미지 크기에 맞춰 정규화한 좌표다.</td></tr>
+<tr><td><code>pred_masks</code></td><td>[1, 200, 288, 288]</td><td>후보마다 따로 예측한 픽셀별 로짓. 선수 두 명을 각각 구분할 수 있다.</td></tr>
+<tr><td><code>semantic_seg</code></td><td>[1, 1, 288, 288]</td><td>별도 헤드가 빨간 유니폼 선수 전체를 한 장의 지도로 예측한다. 개체 구분은 없다.</td></tr>
+</table></div>
+<p><strong>어떤 후보를 남길까?</strong> 이미지 프로세서는 두 로짓에 각각 시그모이드를 적용한 뒤 확률을 곱한다. 이때 반환하는 <code>scores</code>는 검출 신뢰도다. 마스크 경계가 정답과 얼마나 겹칠지 예측하는 IoU 점수와는 다르다.</p>
+<div class="flow"><code>score[i] = sigmoid(presence_logit_dec) × sigmoid(pred_logits[i])</code></div>
+<div class="table-wrap"><table>
+<caption>계산 예시 · 후보 200개 중 3개 · 기본 통과 조건은 최종 점수 &gt; 0.5</caption>
+<tr><th>쿼리</th><th>존재 확률</th><th>개별 일치 확률</th><th>최종 점수</th><th>결과</th></tr>
+<tr><td>A</td><td>0.80</td><td>0.95</td><td>0.76</td><td>유지</td></tr>
+<tr><td>B</td><td>0.80</td><td>0.75</td><td>0.60</td><td>유지</td></tr>
+<tr><td>C</td><td>0.80</td><td>0.60</td><td>0.48</td><td>제외</td></tr>
+</table></div>
+<p>존재 확률이 0.40이라면 개별 일치 확률이 1이어도 최종 점수는 0.40에 그친다. 모든 후보가 탈락한다. 같은 값을 곱하므로 후보 순위나 각 마스크의 경계는 바뀌지 않는다.</p>
+<p><strong>실제로 받는 결과는?</strong> A와 B만 통과했다고 하자. 원본 이미지의 높이가 H, 너비가 W라면 <code>Sam3Processor.set_text_prompt()</code>가 반환하는 상태에 다음 결과가 들어 있다.</p>
+<ul>
+<li><code>scores [2]</code>에는 [0.76, 0.60]이 들어간다. <code>boxes [2, 4]</code>는 같은 순서로 원본 이미지의 픽셀 좌표 [x₀, y₀, x₁, y₁]을 담는다.</li>
+<li><code>masks_logits [2, 1, H, W]</code>는 이름과 달리 <strong>픽셀 확률</strong>이다. 원본 크기로 로짓을 보간한 뒤 이미 시그모이드를 적용했으므로 다시 적용하면 값이 왜곡된다.</li>
+<li><code>masks [2, 1, H, W]</code>는 참·거짓 마스크다. 앞에서 선수를 고른 다음, 여기서는 각 선수의 픽셀 확률이 0.5를 넘는 곳만 남긴다.</li>
+</ul>
+<p>존재 점수, 개별 로짓, 의미 분할 지도를 따로 보려면 모델 원출력을 읽어야 한다. K개 클래스를 평가하는 OVSS에서는 이미지 특징을 재사용해 개념별 인스턴스를 예측한다. 논문은 존재 점수·마스크 점수·면적으로 후보를 걸러 H × W 라벨 지도 한 장을 만든다고 설명한다. 클래스끼리 겹친 픽셀의 정확한 처리 순서는 부록 F.1에 명시돼 있지 않다.</p>
+<div class="resources"><a href="https://arxiv.org/pdf/2511.16719#page=20">Paper §C.2</a><a href="https://arxiv.org/pdf/2511.16719#page=45">OVSS §F.1</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/sam3_image.py#L315-L339">Detector</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/maskformer_segmentation.py#L297-L315">Mask heads</a><a href="https://github.com/facebookresearch/sam3/blob/main/sam3/model/sam3_image_processor.py#L165-L201">Sam3Processor</a></div>
 <h3>영상에서의 검출과 추적</h3>
 <p>객체 쿼리는 후보를 담는 자리다. 프레임이 바뀌면 쿼리 번호도 달라질 수 있다. 현재 검출과 전파한 마스크를 IoU로 연결해 ID를 유지한다.</p>
 <p>매칭되지 않은 검출은 새 트랙 후보가 된다. 반복해서 매칭에 실패하면 신뢰도가 낮아진다. 추적기는 주기적으로 신뢰도 높은 검출 마스크를 새 프롬프트로 받아 가림 이후의 오차를 교정한다.</p>
