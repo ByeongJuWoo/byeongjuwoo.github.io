@@ -183,13 +183,16 @@ export default function Home() {
                   {' '}— it&apos;s <ETTime /> for me right now.
                 </p>
                 */}
+                <p className="mb-3 font-serif text-[0.97rem] leading-relaxed text-[#2E2E2F]">
+                  {aboutMe.researchSummary}
+                </p>
                 {aboutMe.researchInterests && (
                   <details className="mb-4">
-                    <summary className="cursor-pointer select-none font-serif text-sm text-stone-600 mb-1 tracking-wide font-bold">
+                    <summary className="cursor-pointer select-none font-serif text-sm text-stone-600 mb-1 tracking-wide">
                       Research
                     </summary>
                     <div
-                      className="mt-2 font-serif text-[0.97rem] leading-relaxed text-stone-700"
+                      className="mt-2 space-y-3 font-serif text-[0.97rem] leading-relaxed text-stone-700 [&_a]:underline [&_a:hover]:opacity-70"
                       dangerouslySetInnerHTML={{ __html: aboutMe.researchInterests }}
                     />
                   </details>

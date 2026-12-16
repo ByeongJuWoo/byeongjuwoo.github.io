@@ -4,6 +4,7 @@ export interface AboutMe {
   department?: string;
   institution: string;
   description: string;
+  researchSummary: string;
   researchInterests: string;
   email: string;
   imageUrl?: string;
@@ -61,60 +62,19 @@ export const aboutMe: AboutMe = {
     // in Computer Science and Engineering at <a href='https://www.postech.ac.kr/eng/'>POSTECH</a>.\
     // ",
     // from 26.01.17
-    "Hi! I am Ph.D. student in Computer Science and Engineering at the University of Michigan, \
+    "Hi! I'm a Ph.D. student in Computer Science and Engineering at the University of Michigan, \
     advised by Prof. <a href='https://web.eecs.umich.edu/~stellayu/'>Stella Yu</a>.<br />\
     Previously, I completed my bachelor's degree (<em>Summa Cum Laude</em>) \
     in Computer Science and Engineering at POSTECH. \
     ",
-  researchInterests:  
-    // "\
-    // <div style='margin-bottom: 0.5rem;'>\
-    //   My research goal is to develop robots with human-level versatility that can \
-    //   (1) generalize across diverse tasks and environments, \
-    //   (2) adapt to unseen domains via physics-aware reasoning, and \
-    //   (3) deploy in dynamic, real-world settings.\
-    // </div>\
-    // <div style='margin-bottom: 0.5rem;'>\
-    //   To this end, my research focuses on three core areas:\
-    // </div>\
-    // <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'>\
-    //     • <strong>Vision–Language Representations (ECCV 2024)</strong>\
-    // </div>\
-    // <div style='margin-left: 0.6rem; margin-bottom: 0.3rem;'>\
-    //     for open-world semantics and domain generalization.\
-    // </div>\
-    // <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'>\
-    //   • <strong>Neural Scene Dynamics (ongoing)</strong>\
-    // </div>\
-    // <div style='margin-left: 0.6rem; margin-bottom: 0.3rem;'>\
-    //     for learning physics-aware policies.\
-    // </div>\
-    // <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'>\
-    //   • <strong>Implicit Neural Representations (CVPR 2023)</strong>\
-    // </div>\
-    // <div style='margin-left: 0.6rem; margin-bottom: 0.5rem;'>\
-    //     for continuous scene representations from sensor observations.\
-    // </div>\
-    //     "
-    "<div style='margin-bottom: 0.5rem;'>\
-     My research interests lie in computer vision and deep learning, with a particular focus on developing systems that emulate human cognitive processes. \
-     I aim to create machines that perceive not merely to recognize, but to truly comprehend the physical world. \
-     Accordingly, I am currently focusing on the following topics, among others:\
-    </div>\
-    <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'>\
-      Grounded visual understanding \
-    </div> \
-    <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'> \
-      Structured visual priors \
-    </div>\
-    <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'> \
-      Robust generalization \
-    </div>\
-    <div style='margin-left: 0.3rem; margin-bottom: 0.1rem;'> \
-      Context-aware representation \
-    </div>\ "
-        ,
-    
+  researchSummary:
+    "My research focuses on how machines learn to organize visual information into meaningful units for efficient, robust, and adaptive perception and action in the physical world.",
+  researchInterests: `
+    <p>Many modern vision-language and vision-language-action models process visual inputs as sequences of patch-level tokens. The computational cost of processing large numbers of redundant tokens poses a major challenge to scalability, particularly for long videos and long-horizon robotic tasks.</p>
+    <p>Humans often reason about scenes and plan actions in terms of objects, their parts, and their relationships rather than individual pixels. We naturally group visual information into meaningful units and flexibly shift between levels of detail as needed.</p>
+    <p>I hypothesize that introducing perceptual grouping as an inductive bias, together with bidirectional interactions across levels of abstraction, can enable more efficient, robust, and adaptive perception and action.</p>
+    <p>My first step in this direction is <a href="/CAFT/">CAFT</a>, where we progressively group visual regions and align them with language at both local and global levels.</p>
+  `,
   email: "byeongju@umich.edu",
   imageUrl: "/images/profile_6.jpg",
   googleScholarUrl: "https://scholar.google.co.kr/citations?user=GuMKuJwAAAAJ&hl=en",
@@ -130,5 +90,5 @@ export const aboutMe: AboutMe = {
   // secretDescription: "I like dogs.",
   addressOffice:"Ann Arbor, Michigan",
   addressURL:"https://www.google.com/maps/search/?api=1&query=Ann+Arbor%2C+Michigan",
-  lastUpdated: "October 22, 2026",
+  lastUpdated: "December 16, 2026",
 };
