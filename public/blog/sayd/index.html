@@ -84,11 +84,14 @@
 <tr><td>Add a labeled zebra</td><td>Tree, water, zebra</td><td>200 × 3</td></tr>
 </table></div>
 <p>For N images and K distinct labels, SAYD compares the same 200 query candidates against K prototypes in one pass. It can reuse these prototypes for other queries. Section 4.1 specifies class-wise averaging, but Appendix B gives the pooling equation for one image only. The relative weight of a large mask in one image versus a small mask in another is unspecified.</p>
-<h3>How the evaluation sets are built</h3>
-<p>For each of 24 held-out datasets, the authors sample about <strong>ten images total</strong> from its official training split. Together they must cover every benchmark class. All validation or test queries share that set. The authors repeat this with three independently drawn sets and average the results. Figure 5 asks a different question on DRAM: it varies the number of labeled objects per class from one to five.</p>
-<p>A query may lack most reference classes. The reverse case, a benchmark class missing from the entire reference set, is excluded by this coverage rule. Random training episodes and the qualitative examples in Figure 11 illustrate that harder case.</p>
-<p><strong>Multiple parts in one image.</strong> LIP provides human-part labels and TigDog provides horse and tiger parts. For example, a single part map can label a horse’s head, torso and legs with different IDs. Each ID yields its own mask and prototype. A cropped query showing only the head still uses the same three columns. Figure 9 shows how changing the labels from whole bird to bird parts changes the task. The paper does not document how those particular demo masks were drawn.</p>
-<p><strong>Where did PanNuke come from?</strong> <a href="https://arxiv.org/abs/2003.10778">Gamper et al. released PanNuke</a> with individual nuclei outlined and assigned to five categories across 19 tissue types. It appears in Figure 1, but Table 9 lists it in neither the 12 training datasets nor the 24 quantitative benchmarks. The “Cell” score belongs to LIVECell. For Galaxy, the SAYD authors explicitly report creating masks for existing Galaxy Zoo images.</p>
+<h3>How SAYD builds its 24 ICS benchmarks</h3>
+<p><strong>The main evaluation uses about ten labeled references per dataset and one query at a time.</strong> The SAYD authors assembled the <a href="https://arxiv.org/pdf/2611.29896#page=2">ICS evaluation suite</a> from existing datasets. They applied the same <a href="https://arxiv.org/pdf/2611.29896#page=6">three rules</a> to each dataset.</p>
+<ol>
+<li><strong>Separate references from queries.</strong> Use datasets unseen during SAYD training. Draw references from each dataset’s official training split and use its validation or test images as queries. Keep the model weights fixed.</li>
+<li><strong>Cover every class with one set.</strong> Randomly select about ten image–mask pairs in total. Their combined labels must cover all target classes. One image can supply several parts, such as a horse’s head, torso and legs.</li>
+<li><strong>Reuse the set, then repeat.</strong> Segment every query with the same references and score against its ground truth. Run the full evaluation with three independently sampled sets and average the three scores.</li>
+</ol>
+<p>A query can show just the head. The reference set still covers every target part. The single reference in Table 3 is for measuring inference cost. Figure 5 varies labeled <em>objects per class</em> on DRAM from one to five.</p>
 <h3>Comparison with SAM 3</h3>
 <p>SAM 3 receives text in the main comparison. For SAM 3-V, the authors place reference and query images together and draw exemplar boxes on the reference portion. SAYD receives separate labeled masks. Prompt information differs across rows.</p>
 <figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · Shoe parts, galaxies and cells illustrate how a mask specifies visual criteria that are hard to name.</figcaption></figure>
@@ -270,11 +273,14 @@
 <tr><td>얼룩말 라벨 추가</td><td>나무, 물, 얼룩말</td><td>200 × 3</td></tr>
 </table></div>
 <p>참조가 N장이고 중복을 뺀 클래스가 K개라면 쿼리 후보 200개를 한 번만 만들고 대표 벡터 K개와 비교한다. 다른 쿼리에도 이 대표 벡터를 재사용할 수 있다. 4.1절에는 클래스별로 평균한다고 적혀 있고 부록 B의 수식은 이미지 한 장을 다룬다. 서로 다른 사진의 큰 마스크와 작은 마스크에 각각 얼마의 가중치를 주는지는 명시돼 있지 않다.</p>
-<h3>평가용 참조 세트와 쿼리는 어떻게 구성했나?</h3>
-<p>학습에 쓰지 않은 평가 데이터셋 24개마다 공식 학습 분할에서 <strong>총 10장 안팎</strong>을 뽑는다. 이 사진들을 합쳤을 때 평가 클래스가 모두 한 번 이상 나와야 한다. 같은 데이터셋의 검증·테스트 쿼리 전체에 이 세트를 고정해 쓰고, 독립적으로 뽑은 세 세트의 결과를 평균한다. 별도 실험인 그림 5에서는 DRAM의 클래스별 객체 예시 수를 1개부터 5개까지 바꾼다.</p>
-<p>쿼리 한 장에는 참조 클래스 중 일부만 나와도 된다. 반대로 평가 대상 클래스가 참조 세트 전체에서 빠지는 경우는 주 평가의 선정 조건상 생기지 않는다. 앞서 본 얼룩말처럼 쿼리에만 클래스가 있는 상황은 무작위 학습 사례와 그림 11의 정성 비교에서 볼 수 있다.</p>
-<p><strong>한 장에 여러 부위를 표시하는 경우.</strong> LIP에는 사람 부위, TigDog에는 말과 호랑이 부위 주석이 이미 있다. 예를 들어 말의 머리·몸통·다리에 서로 다른 ID를 칠한 지도 한 장에서 ID별로 픽셀을 모으면 부위 마스크 세 개가 나온다. 각각 대표 벡터를 만들면 머리만 보이는 쿼리에서도 세 열을 그대로 쓴다. 그림 9의 새 전체와 부위 예시는 참조 라벨을 바꿔 분할 단위를 바꾸는 실험이다. 그 그림에 쓰인 마스크를 구체적으로 어떻게 그렸는지는 공개하지 않았다.</p>
-<p><strong>PanNuke는 누가 만들었나?</strong> <a href="https://arxiv.org/abs/2003.10778">Gamper 등이 공개한 PanNuke</a>는 19종의 조직에서 세포핵을 하나씩 따고 각 핵에 다섯 유형 중 하나를 붙인 기존 병리 데이터셋이다. 그림 1에는 등장하지만 표 9의 학습 데이터셋 12개와 정량 평가 데이터셋 24개 목록에는 없다. 결과표의 ‘Cell’은 LIVECell이다. SAYD 저자들이 직접 마스크를 만들었다고 밝힌 사례는 기존 Galaxy Zoo 사진을 사용한 Galaxy다.</p>
+<h3>SAYD 저자들이 구성한 ICS 평가 벤치마크 24개</h3>
+<p><strong>주 평가는 참조 약 10장을 함께 주고 쿼리를 한 장씩 분할한다.</strong> SAYD 저자들이 기존 데이터셋 24개를 골라 <a href="https://arxiv.org/pdf/2611.29896#page=2">ICS 평가 벤치마크</a>를 구성했다. 각 데이터셋에 적용한 <a href="https://arxiv.org/pdf/2611.29896#page=6">규칙은 세 가지</a>다.</p>
+<ol>
+<li><strong>참조와 쿼리를 나눈다.</strong> SAYD 학습에 쓰지 않은 데이터셋에서 공식 학습용 이미지를 참조 후보로, 검증·테스트 이미지를 쿼리로 쓴다. 모델을 추가 학습하지 않는다.</li>
+<li><strong>약 10장으로 전체 클래스를 채운다.</strong> 이미지와 정답 마스크를 한 쌍으로 무작위 추출하되, 세트 전체에 모든 평가 클래스가 등장해야 한다. 예를 들어 말 사진 한 장에서 머리·몸통·다리 마스크를 동시에 얻을 수 있다. 클래스당 10장이 아니다.</li>
+<li><strong>세 세트로 한 번씩 평가해 평균을 낸다.</strong> 같은 참조 세트로 모든 쿼리를 분할하고 정답과 비교해 점수를 낸다. 독립적으로 뽑은 참조 세트 세 개에 대해 이 과정을 한 번씩 수행한 뒤 세 점수를 평균한다.</li>
+</ol>
+<p>따라서 쿼리에는 머리만 보여도 되지만, 참조 세트 전체에서 평가 대상 부위가 빠지면 안 된다. 논문 표 3의 ‘참조 1장’은 추론 비용을 잴 때의 조건이다. 그림 5에서 1~5개로 바꾼 값은 DRAM의 <em>클래스별 객체 예시 수</em>다.</p>
 <h3>SAM 3와의 비교</h3>
 <p>주 비교에서 SAM 3는 텍스트를 받는다. SAM 3-V 실험에서는 참조 이미지와 쿼리를 한 장으로 붙이고 참조 쪽에 박스를 그린다. SAYD는 별도의 정답 마스크를 받는다. 행마다 주어진 정보량이 다르다.</p>
 <figure><a href="figures/fig3.png" target="_blank" rel="noopener"><img src="figures/fig3.png" width="1428" height="438" loading="lazy" alt="신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다."></a><figcaption><a href="https://arxiv.org/pdf/2611.29896#page=3">Wang et al. · Fig. 3</a> · 신발 부위, 은하, 세포 예시에서 마스크가 말로 지정하기 어려운 기준을 보여준다.</figcaption></figure>
