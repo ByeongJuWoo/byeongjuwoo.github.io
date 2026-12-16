@@ -8,6 +8,12 @@ export interface News {
 
 export const newsData: News[] = [
   {
+    date: "Dec 2026",
+    title: "CAFT was featured in the University of Michigan College of Engineering news",
+    titleHtml: "<a href='https://byeongju.me/CAFT/' target='_blank' rel='noopener noreferrer' style='text-decoration: underline; color: inherit;'>CAFT</a> was featured in the <a href='https://news.engin.umich.edu/2026/12/a-vision-language-model-that-uses-the-trees-to-see-the-forest/' target='_blank' rel='noopener noreferrer' style='text-decoration: underline; color: inherit;'>University of Michigan College of Engineering news</a>",
+    description: "",
+  },
+  {
     date: "Sep 2026",
     title: "CAFT was accepted to NeurIPS 2026. See you at Atlanta!",
     titleHtml: "<a href='https://byeongju.me/CAFT/' target='_blank' rel='noopener noreferrer' style='text-decoration: underline; color: inherit;'>CAFT</a> was accepted to NeurIPS 2026. See you at Atlanta!",
