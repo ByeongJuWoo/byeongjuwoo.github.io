@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T-REN: Learning Text-Aligned Region Tokens Improves Dense Vision-Language Alignment and Scalability · Byeongju Woo</title><meta name="description" content="How T-REN learns three regions per point, what it costs to train, and how it compares with SAM 3 on ADE20K and Cityscapes."><link rel="stylesheet" href="/blog/assets/paper-review.css"><script src="/blog/assets/paper-review.js" defer></script></head><body>
+<header><div><a href="/blog/"><strong>Byeongju Woo</strong> <span>/ Blog</span></a><nav aria-label="Main navigation"><a href="/">Home</a><a href="/blog/">Posts</a></nav></div></header>
+<main><article><div class="toolbar"><div class="meta"><time datetime="2026-12-16">2026-12-16</time><span class="tag">Paper Review</span></div><div class="language-switch" role="group" aria-label="Article language"><button type="button" data-language="ko" aria-pressed="false" aria-label="한국어">KR</button><button type="button" data-language="en" aria-pressed="true" aria-label="English">EN</button></div></div><h1>T-REN: Learning Text-Aligned Region Tokens Improves Dense Vision-Language Alignment and Scalability</h1>
+<a class="paper-pdf" href="https://arxiv.org/pdf/2604.18573">Paper PDF</a>
+
+<section data-content-language="en" lang="en">
+<h2>1. Motivation</h2>
+<p>A point on a tire belongs to the tire, the wheel and the car. If a search index stores just one vector at that point, which word should retrieve it? <a href="https://arxiv.org/pdf/2505.18153">REN</a> learns one region token per point. T-REN lets three queries at the same location pool different parts of the image and aligns their outputs with text.</p>
+<figure><a href="figures/fig2.png" target="_blank" rel="noopener"><img src="figures/fig2.png" width="1084" height="452" loading="lazy" alt="The first point gives car, wheel and tire. A point on the wall gives three nearly identical responses."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=5">Khosla et al. · Fig. 2</a> · The first point gives car, wheel and tire. A point on the wall gives three nearly identical responses.</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>Encoder</th><th>What gets stored?</th><th>How is a region named?</th></tr>
+<tr><td>DINOv3 dino.txt</td><td>Fixed-grid patch tokens</td><td>Compare patch features with text</td></tr>
+<tr><td>REN</td><td>One region per point before merging</td><td>Depends on the underlying encoder</td></tr>
+<tr><td>T-REN</td><td>Three candidate regions per point before merging</td><td>Train a region-to-text projector</td></tr>
+</table></div>
+<h2>2. From a point to three region tokens</h2>
+<figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1420" height="504" loading="lazy" alt="A frozen image encoder supplies patches. The learned region module pools them before text matching."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=2">Khosla et al. · Fig. 1</a> · A frozen image encoder supplies patches. The learned region module pools them before text matching.</figcaption></figure>
+<p><strong>Encode once.</strong> The image and text encoders of DINOv3-based dino.txt stay frozen. At 512 × 512, ViT-L/16 supplies 32 × 32 patches, each a 1,024-dimensional vector. A Fourier embedding of the point coordinates is added to three different learned vectors. They start at the same place with different queries.</p>
+<figure><a href="figures/fig8.png" target="_blank" rel="noopener"><img src="figures/fig8.png" width="1412" height="704" loading="lazy" alt="Two decoder layers exchange information within each triplet. The last attention layer reads the original patch values."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=23">Khosla et al. · Fig. 8</a> · Two decoder layers exchange information within each triplet. The last attention layer reads the original patch values.</figcaption></figure>
+<p><strong>Pool by attention.</strong> Each decoder layer cross-attends to the patches, then runs self-attention among the three queries at that point. The final single-head attention skips value and output projections. Its weights form a soft spatial map, and its output is a weighted average of the original DINOv3 patches. With 128 points this gives 384 vectors and 384 maps of size 32 × 32.</p>
+<p><strong>Build a searchable index.</strong> At inference, merge tokens when cosine similarity exceeds 0.975 or mask IoU exceeds 0.8. A two-layer MLP maps the pooled visual vectors into text space. The three wall responses above can collapse into one. A later search for “wheel” only needs a text embedding and dot products against the cached normalized vectors.</p>
+<h2>3. Training data</h2>
+<p><strong>60,000 updates × 16 images = 960,000 image draws.</strong> The paper reports less than one epoch. The released sampler draws with replacement, so the number of distinct images is unknown. The counts below apply the public configuration’s sampling weights to the paper’s budget.</p>
+<div class="table-wrap"><table>
+<caption>Expected draws · <a href="https://github.com/savya08/T-REN/blob/main/configs/train_dinov3_vitl16.yaml">Config</a> · <a href="https://github.com/savya08/T-REN/blob/main/dataloader.py#L770-L771">Sampler</a></caption>
+<tr><th>Training split</th><th>Share</th><th>Draws</th><th>Supervision</th></tr>
+<tr><td>SA-1B</td><td>60%</td><td>576,000</td><td>Overlapping masks without names</td></tr>
+<tr><td>COCO-Stuff</td><td>10%</td><td>96,000</td><td>Objects and stuff classes</td></tr>
+<tr><td>Open Images V7</td><td>10%</td><td>96,000</td><td>Named object masks</td></tr>
+<tr><td>PhraseCut</td><td>10%</td><td>96,000</td><td>Regions paired with phrases</td></tr>
+<tr><td>Mapillary Vistas</td><td>10%</td><td>96,000</td><td>Street-scene categories</td></tr>
+</table></div>
+<p>SA-1B supplies the overlapping masks that make three predictions useful. The other four sources teach names. A nameless mask can still supervise the text projector through the frozen dino.txt teacher. Only the contrastive term that needs an actual phrase is unavailable on SA-1B.</p>
+<h2>4. How the three predictions get supervised</h2>
+<ol>
+<li><strong>Sample ambiguous points more often.</strong> The paper samples 128 points per image. A location inside three masks gets 3² = 9 times the sampling weight of one inside a single mask.</li>
+<li><strong>Construct one teacher vector per mask.</strong> Suppose a point falls inside a wheel and a car. Average the frozen DINOv3 patches under each mask separately. Pass both averages through the frozen dino.txt vision alignment block to obtain a second pair of targets in text space.</li>
+<li><strong>Match three predictions to two targets.</strong> Build a 3 × 2 matrix of visual cosine distances. Hungarian matching picks the lowest-cost one-to-one assignment. If query 2 wins the wheel and query 1 wins the car, query 3 receives no loss for this point.</li>
+</ol>
+<div class="table-wrap"><table>
+<caption><a href="https://arxiv.org/pdf/2604.18573#page=7">Equations 1–5</a> · Four terms added with unit weights</caption>
+<tr><th>Loss</th><th>What changes for a matched wheel token?</th></tr>
+<tr><td>Visual contrastive</td><td>Pull together tokens from different points on the same wheel mask. Separate them from other masks, including the whole car.</td></tr>
+<tr><td>Region–text contrastive</td><td>Match the projected token to “wheel” and the word back to its region. Exclude synonyms from negatives. Both contrastive terms use τ = 0.1.</td></tr>
+<tr><td>Distillation</td><td>Minimize 1 − cosine similarity to the mask-pooled teacher in both visual and text-aligned spaces. This preserves the pretrained feature geometry.</td></tr>
+<tr><td>Attention</td><td>Divide the attention map by its maximum. BCE + Dice penalizes missing wheel pixels and attention spilling onto the car. The authors report faster convergence.</td></tr>
+</table></div>
+<p>AdamW starts with a 1,500-step warm-up to 0.001, then cosine decay to 0.0005. Weight decay is 0.01 and the gradient norm is clipped at 5.</p>
+<h2>5. Open-vocabulary segmentation vs. SAM 3</h2>
+<p><strong>SAM 3 leads on both shared benchmarks.</strong> This comparison combines <a href="https://arxiv.org/pdf/2604.18573#page=10">T-REN Table 2</a> and <a href="https://arxiv.org/pdf/2511.16719#page=47">SAM 3 Table 34</a>. The ADE column uses the same 150 classes throughout. The SAM-guided baselines in T-REN’s own table are separate methods.</p>
+<div class="table-wrap"><table>
+<caption>Zero-shot semantic segmentation · mIoU ↑</caption>
+<tr><th>Model</th><th>ADE20K-150</th><th>Cityscapes</th></tr>
+<tr><td>DINOv3 dino.txt</td><td>24.7</td><td>36.9</td></tr>
+<tr><td>T-REN</td><td>30.6</td><td>52.7</td></tr>
+<tr><td>T-REN+</td><td>32.0</td><td>58.7</td></tr>
+<tr><td><strong>SAM 3</strong></td><td><strong>39.0</strong></td><td><strong>65.2</strong></td></tr>
+<tr><td>SAM 3 − T-REN+</td><td>+7.0</td><td>+6.5</td></tr>
+</table></div>
+<p>The gap to standard T-REN is 8.4 and 12.5 points. T-REN+ raises input resolution to 672p on ADE20K and 1344p on Cityscapes. The two papers use different inference pipelines, so the scores compare complete systems under their reported settings.</p>
+<ul>
+<li><strong>T-REN</strong> disables merging for this test. At 384 × 384, it averages three tokens per point, scores each against all class names on a 24 × 24 grid and upsamples the class scores.</li>
+<li><strong>SAM 3</strong> predicts instance masks for each category, then combines them using presence scores, mask scores and area filters (<a href="https://arxiv.org/pdf/2511.16719#page=45">Appendix F.1</a>).</li>
+</ul>
+<figure style="max-width:628px;margin-inline:auto"><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="628" height="464" loading="lazy" alt="Left to right, input, dino.txt and T-REN. The examples show the gain over the frozen backbone."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=10">Khosla et al. · Fig. 4</a> · Left to right, input, dino.txt and T-REN. The examples show the gain over the frozen backbone.</figcaption></figure>
+<h2>6. Where the region tokens pay off</h2>
+<p><strong>Image search.</strong> Visual Haystacks asks a question such as “Does the image with a bicycle also contain a dog?” T-REN retrieves the image with the strongest bicycle match, then checks its tokens for a dog. At 1,000 images, answer accuracy rises from 52.1% for dino.txt and 59.2% for REN to 65.2% for T-REN.</p>
+<figure style="max-width:660px;margin-inline:auto"><a href="figures/fig5.png" target="_blank" rel="noopener"><img src="figures/fig5.png" width="660" height="340" loading="lazy" alt="With ten images, changing only the number of tokens per point raises accuracy from 77.1% to 82.6%."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=13">Khosla et al. · Fig. 5</a> · With ten images, changing only the number of tokens per point raises accuracy from 77.1% to 82.6%.</figcaption></figure>
+<p><strong>Video search.</strong> Before text projection, each frame’s regions compete for a one-to-one match with active tracks above cosine similarity 0.65. Each track stores an average vector and frame indices. On VSPW, merging within and across frames reduces the token count by 254.5× while mIoU moves from 38.6 to 38.3. This measures compression relative to unmerged features, not a speedup over SAM 3.</p>
+<figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1424" height="1552" loading="lazy" alt="Each row follows one region over five frames. The frame indices let a search result point back to the video."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=24">Khosla et al. · Fig. 9</a> · Each row follows one region over five frames. The frame indices let a search result point back to the video.</figcaption></figure>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>1. How much data and GPU time would I need to reproduce it?</summary>
+<p>For the 960K draws, a single GPU sustaining 5–20 training samples/s would take roughly <strong>13–53 hours</strong> for 60K updates. That is a planning scenario with both views included per sample. For a two-day run, the target is 2.88 seconds per update including data loading. Training VRAM and throughput are unreported. Table 9’s A40 measurement is inference only.</p>
+<p>The 96K or 576K draws are sampling budgets. Rebuilding the exact pool also requires the source splits, masks and category mapping. For evaluation alone, the <a href="https://github.com/savya08/T-REN#checkpoints">released checkpoints</a> let you skip training. The DINOv3 weights are obtained separately.</p></details>
+<details><summary>2. Does the released training script match the paper?</summary>
+<div class="table-wrap"><table>
+<tr><th>Setting</th><th>Paper §A.3</th><th>Released implementation</th></tr>
+<tr><td>Schedule</td><td>60K updates</td><td>5 epochs by default</td></tr>
+<tr><td>Points</td><td>128 per image</td><td>Two views, 64 per view for SA-1B and 16 for labeled sources</td></tr>
+<tr><td>Attention loss</td><td>BCE + Dice</td><td>Focal + Dice</td></tr>
+<tr><td>Distillation</td><td>Cosine distance</td><td>Also matches pairwise similarities across views with L1</td></tr>
+</table></div>
+<p>For the paper budget, set the stop and cosine schedule to 60K updates. Record which loss version you run. See the <a href="https://github.com/savya08/T-REN/blob/main/configs/train_dinov3_vitl16.yaml">config</a>, <a href="https://github.com/savya08/T-REN/blob/main/dataloader.py#L623-L642">loader</a> and <a href="https://github.com/savya08/T-REN/blob/main/train.py#L144-L311">loss code</a>.</p></details>
+<details><summary>3. If SAM 3 segments better, when would I use T-REN?</summary>
+<p>For a mask of every bicycle in a frame, I would use <a href="/blog/sam3/">SAM 3</a>. For repeated searches through a video archive, I would index T-REN tokens once. New terms can score cached regions directly, and the results retain spatial and temporal references. SAM 3 can also reuse image features, but its concept-conditioned detector still processes each new concept. Neither paper measures the two systems head-to-head on archive search.</p></details>
+</section>
+<section data-content-language="ko" lang="ko" hidden>
+<h2>1. Motivation</h2>
+<p>타이어 위의 한 점은 타이어에도, 바퀴에도, 자동차에도 속한다. 그 위치에 벡터 하나만 저장한다면 어떤 검색어로 이 사진을 찾을 수 있을까? <a href="https://arxiv.org/pdf/2505.18153">REN</a>은 한 점에서 영역 토큰 하나를 학습한다. T-REN은 같은 위치에 쿼리 세 개를 두고, 서로 다른 범위의 특징을 모아 텍스트와 연결한다.</p>
+<figure><a href="figures/fig2.png" target="_blank" rel="noopener"><img src="figures/fig2.png" width="1084" height="452" loading="lazy" alt="첫 점에서는 자동차·바퀴·타이어가 갈린다. 벽 위의 점에서는 세 응답이 거의 같다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=5">Khosla et al. · Fig. 2</a> · 첫 점에서는 자동차·바퀴·타이어가 갈린다. 벽 위의 점에서는 세 응답이 거의 같다.</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>인코더</th><th>저장하는 단위</th><th>영역과 텍스트의 연결</th></tr>
+<tr><td>DINOv3 dino.txt</td><td>격자 위 패치별 토큰</td><td>패치 특징을 텍스트와 비교</td></tr>
+<tr><td>REN</td><td>병합 전 점당 영역 하나</td><td>기반 인코더의 정렬에 의존</td></tr>
+<tr><td>T-REN</td><td>병합 전 점당 영역 후보 세 개</td><td>영역 벡터를 텍스트 공간으로 보내는 모듈 학습</td></tr>
+</table></div>
+<h2>2. 한 점에서 영역 토큰 세 개가 나오는 과정</h2>
+<figure><a href="figures/fig1.png" target="_blank" rel="noopener"><img src="figures/fig1.png" width="1420" height="504" loading="lazy" alt="고정된 이미지 인코더가 만든 패치를 영역별로 모은 뒤 텍스트와 비교한다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=2">Khosla et al. · Fig. 1</a> · 고정된 이미지 인코더가 만든 패치를 영역별로 모은 뒤 텍스트와 비교한다.</figcaption></figure>
+<p><strong>이미지를 한 번 인코딩한다.</strong> DINOv3 기반 dino.txt의 이미지·텍스트 인코더는 고정한다. 512 × 512 이미지를 ViT-L/16에 넣으면 1,024차원 패치 벡터가 32 × 32개 나온다. 한 점의 좌표를 푸리에 특징으로 변환한 뒤 서로 다른 학습 벡터 세 개에 더한다. 위치는 같아도 처음부터 다른 쿼리다.</p>
+<figure><a href="figures/fig8.png" target="_blank" rel="noopener"><img src="figures/fig8.png" width="1412" height="704" loading="lazy" alt="디코더 두 층에서 같은 점의 세 쿼리가 정보를 교환한다. 마지막 어텐션은 원본 패치 벡터를 읽는다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=23">Khosla et al. · Fig. 8</a> · 디코더 두 층에서 같은 점의 세 쿼리가 정보를 교환한다. 마지막 어텐션은 원본 패치 벡터를 읽는다.</figcaption></figure>
+<p><strong>어텐션으로 영역을 모은다.</strong> 각 디코더 층은 패치에 대한 교차 어텐션을 거친 뒤 같은 점의 세 쿼리끼리 자기 어텐션을 수행한다. 마지막 단일 헤드 어텐션에는 값과 출력에 대한 투영층이 없다. 가중치를 펼치면 영역별로 어느 패치를 얼마나 읽었는지 보이고, 출력은 원본 DINOv3 패치 벡터의 가중평균이다. 점 128개를 넣으면 벡터 384개와 32 × 32 크기의 어텐션 맵 384개가 생긴다.</p>
+<p><strong>검색용으로 저장한다.</strong> 추론 시 토큰 간 코사인 유사도가 0.975를 넘거나 마스크 IoU가 0.8을 넘으면 병합한다. 위에서 본 벽 토큰 세 개는 하나로 합쳐질 수 있다. 두 층짜리 MLP로 영역 벡터를 텍스트 공간에 옮겨 저장해 두면, 나중에 ‘바퀴’를 검색할 때는 검색어를 인코딩하고 정규화된 벡터끼리 내적하면 된다.</p>
+<h2>3. 어떤 데이터로 학습했나?</h2>
+<p><strong>6만 스텝 × 배치 16 = 총 96만 회 이미지 추출.</strong> 논문은 한 에포크를 채우지 않았다고 밝힌다. 공개 코드는 뽑았던 이미지도 다시 뽑기 때문에 고유 이미지 수는 알 수 없다. 아래는 논문의 학습량에 공개 설정의 비율을 적용한 기댓값이다.</p>
+<div class="table-wrap"><table>
+<caption>예상 추출 횟수 · <a href="https://github.com/savya08/T-REN/blob/main/configs/train_dinov3_vitl16.yaml">학습 설정</a> · <a href="https://github.com/savya08/T-REN/blob/main/dataloader.py#L770-L771">샘플러</a></caption>
+<tr><th>학습 데이터</th><th>추출 비율</th><th>예상 횟수</th><th>주석</th></tr>
+<tr><td>SA-1B</td><td>60%</td><td>576,000</td><td>이름 없이 겹치는 영역 마스크</td></tr>
+<tr><td>COCO-Stuff</td><td>10%</td><td>96,000</td><td>사물과 배경 영역의 클래스</td></tr>
+<tr><td>Open Images V7</td><td>10%</td><td>96,000</td><td>객체 마스크와 클래스명</td></tr>
+<tr><td>PhraseCut</td><td>10%</td><td>96,000</td><td>영역과 이를 지칭하는 구절</td></tr>
+<tr><td>Mapillary Vistas</td><td>10%</td><td>96,000</td><td>거리 장면의 클래스 주석</td></tr>
+</table></div>
+<p>SA-1B에서는 한 점에 여러 정답이 겹치는 사례를 얻고, 나머지 네 데이터셋에서는 영역의 이름을 배운다. 이름이 없는 마스크도 고정된 dino.txt의 출력을 따라 하면서 텍스트 투영층을 학습할 수 있다. SA-1B에서 빠지는 건 실제 문구가 필요한 영역·텍스트 대조 손실이다.</p>
+<h2>4. 한 점의 세 예측에 어떻게 정답을 주나?</h2>
+<ol>
+<li><strong>겹치는 점을 더 자주 뽑는다.</strong> 논문 기준 이미지당 128점을 뽑는다. 마스크 세 개가 겹치는 위치의 추출 가중치는 한 개만 덮인 위치의 3² = 9배다.</li>
+<li><strong>마스크마다 교사 벡터를 만든다.</strong> 한 점에 바퀴와 차체 전체 마스크가 겹친다고 하자. 바퀴 안쪽과 자동차 전체의 DINOv3 패치 특징을 따로 평균한다. 이 두 벡터를 dino.txt의 고정된 정렬 블록에 통과시키면 텍스트 공간의 정답 벡터도 두 개 생긴다.</li>
+<li><strong>예측 세 개와 정답 두 개를 연결한다.</strong> 시각 벡터 사이의 코사인 거리로 3 × 2 비용 행렬을 만들고 헝가리안 매칭으로 총비용이 가장 작은 일대일 조합을 고른다. 2번이 바퀴, 1번이 자동차에 매칭되면 이 점에서 3번에는 손실을 주지 않는다.</li>
+</ol>
+<div class="table-wrap"><table>
+<caption><a href="https://arxiv.org/pdf/2604.18573#page=7">수식 1~5</a> · 아래 네 항을 가중치 1로 합산</caption>
+<tr><th>손실</th><th>바퀴에 매칭된 토큰은 무엇을 배우나?</th></tr>
+<tr><td>시각 대조</td><td>같은 바퀴 마스크의 여러 점에서 나온 토큰끼리 가깝게 만든다. 자동차 전체처럼 다른 마스크의 토큰과는 멀어지게 한다.</td></tr>
+<tr><td>영역·텍스트 대조</td><td>영역에서 ‘바퀴’를 찾고, ‘바퀴’에서도 해당 영역을 찾도록 양방향으로 학습한다. 동의어는 오답에서 뺀다. 두 대조 손실의 온도는 0.1이다.</td></tr>
+<tr><td>지식 증류</td><td>시각 공간과 텍스트 정렬 공간 각각에서 교사 벡터와의 ‘1 − 코사인 유사도’를 줄인다. 사전학습 특징과의 대응을 유지한다.</td></tr>
+<tr><td>어텐션 지도</td><td>어텐션 맵을 최댓값으로 나누고 바퀴 마스크와 BCE + Dice를 계산한다. 바퀴를 놓치거나 차체까지 읽으면 손실이 커진다. 저자들은 수렴이 빨라졌다고 보고한다.</td></tr>
+</table></div>
+<p>AdamW로 1,500스텝 동안 학습률을 0.001까지 올린 뒤 코사인 스케줄로 0.0005까지 내린다. 가중치 감쇠는 0.01, 그래디언트 노름 상한은 5다.</p>
+<h2>5. SAM 3와 같은 벤치마크에서 비교하면?</h2>
+<p><strong>두 모델이 공통으로 평가한 두 벤치마크에서는 모두 SAM 3가 앞선다.</strong> <a href="https://arxiv.org/pdf/2604.18573#page=10">T-REN 표 2</a>와 <a href="https://arxiv.org/pdf/2511.16719#page=47">SAM 3 표 34</a>에서 ADE20K는 150클래스 결과끼리 맞췄다. T-REN 표에 나오는 ‘SAM-guided’ 행은 SAM을 활용한 별도 방법들이다.</p>
+<div class="table-wrap"><table>
+<caption>Zero-shot semantic segmentation · mIoU ↑</caption>
+<tr><th>Model</th><th>ADE20K-150</th><th>Cityscapes</th></tr>
+<tr><td>DINOv3 dino.txt</td><td>24.7</td><td>36.9</td></tr>
+<tr><td>T-REN</td><td>30.6</td><td>52.7</td></tr>
+<tr><td>T-REN+</td><td>32.0</td><td>58.7</td></tr>
+<tr><td><strong>SAM 3</strong></td><td><strong>39.0</strong></td><td><strong>65.2</strong></td></tr>
+<tr><td>SAM 3 − T-REN+</td><td>+7.0</td><td>+6.5</td></tr>
+</table></div>
+<p>기본 T-REN과의 격차는 각각 8.4점과 12.5점이다. T-REN+는 ADE20K에서 672p, Cityscapes에서 1344p로 해상도를 높였다. 각 논문의 입력과 추론 방식이 달라 이 수치는 각자 보고한 설정에서 시스템 전체를 비교한 결과다.</p>
+<ul>
+<li><strong>T-REN</strong>은 이 평가에서 병합을 끈다. 384 × 384 입력에 대해 24 × 24 격자의 점마다 토큰 세 개를 평균한다. 각 클래스명과의 유사도를 구하고 점수 지도를 원래 크기로 키운다.</li>
+<li><strong>SAM 3</strong>는 클래스별 인스턴스 마스크를 예측한다. 해당 개념이 있을 확률, 마스크 점수와 면적을 기준으로 걸러 의미 분할 지도를 만든다(<a href="https://arxiv.org/pdf/2511.16719#page=45">부록 F.1</a>).</li>
+</ul>
+<figure style="max-width:628px;margin-inline:auto"><a href="figures/fig4.png" target="_blank" rel="noopener"><img src="figures/fig4.png" width="628" height="464" loading="lazy" alt="왼쪽부터 입력, dino.txt, T-REN이다. 고정된 기반 모델에 영역 학습을 추가한 효과를 보여준다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=10">Khosla et al. · Fig. 4</a> · 왼쪽부터 입력, dino.txt, T-REN이다. 고정된 기반 모델에 영역 학습을 추가한 효과를 보여준다.</figcaption></figure>
+<h2>6. 영역 토큰이 유용한 경우</h2>
+<p><strong>이미지 검색.</strong> Visual Haystacks에서는 ‘자전거가 있는 사진에 개도 있는가?’ 같은 질문을 던진다. 자전거와 가장 잘 맞는 토큰이 있는 사진을 찾고, 그 사진의 토큰 중 개와 일치하는 것이 있는지 확인한다. 사진 1,000장일 때 정답률은 dino.txt 52.1%, REN 59.2%, T-REN 65.2%다.</p>
+<figure style="max-width:660px;margin-inline:auto"><a href="figures/fig5.png" target="_blank" rel="noopener"><img src="figures/fig5.png" width="660" height="340" loading="lazy" alt="사진 10장에서 점당 토큰 수만 하나에서 셋으로 늘리면 정답률이 77.1%에서 82.6%로 오른다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=13">Khosla et al. · Fig. 5</a> · 사진 10장에서 점당 토큰 수만 하나에서 셋으로 늘리면 정답률이 77.1%에서 82.6%로 오른다.</figcaption></figure>
+<p><strong>영상 검색.</strong> 텍스트 공간으로 옮기기 전에 현재 프레임의 영역과 직전까지 이어진 트랙을 비교한다. 코사인 유사도가 0.65를 넘는 쌍 중 유사도가 높은 순서로 일대일 연결하고 트랙별 평균 벡터와 프레임 번호를 보관한다. VSPW에서 프레임 안팎의 토큰을 병합하자 토큰 수가 병합 전의 1/254.5로 줄고 mIoU는 38.6에서 38.3으로 바뀌었다. 이 수치는 T-REN 내부의 압축률이다.</p>
+<figure><a href="figures/fig9.png" target="_blank" rel="noopener"><img src="figures/fig9.png" width="1424" height="1552" loading="lazy" alt="행마다 한 영역이 다섯 프레임에 걸쳐 이어진다. 저장한 프레임 번호로 검색 결과의 시점을 찾을 수 있다."></a><figcaption><a href="https://arxiv.org/pdf/2604.18573#page=24">Khosla et al. · Fig. 9</a> · 행마다 한 영역이 다섯 프레임에 걸쳐 이어진다. 저장한 프레임 번호로 검색 결과의 시점을 찾을 수 있다.</figcaption></figure>
+<hr>
+<h2 class="questions" lang="en">My Questions</h2>
+<details><summary>1. 직접 재현한다면 데이터와 GPU 시간이 얼마나 필요할까?</summary>
+<p>한 GPU에서 이미지당 두 뷰까지 학습해 초당 원본 5~20장을 처리한다면 96만 회, 즉 6만 스텝에 <strong>약 13~53시간</strong>이다. 이틀 안에 끝내려면 데이터 로딩까지 포함해 스텝당 평균 2.88초 이내여야 한다. 학습 VRAM과 속도는 미공개라 처리량을 가정한 계산이다. 표 9의 A40 측정치는 추론용이다.</p>
+<p>표의 9.6만·57.6만은 학습 중 뽑는 횟수다. 동일한 추출 후보군을 구성하려면 각 학습 분할의 원본, 마스크와 카테고리 매핑까지 준비해야 한다. 평가만 재현할 때는 <a href="https://github.com/savya08/T-REN#checkpoints">공개 체크포인트</a>를 쓰면 된다. DINOv3 가중치는 별도로 받는다.</p></details>
+<details><summary>2. 공개 코드 그대로 돌리면 논문과 같은 설정인가?</summary>
+<div class="table-wrap"><table>
+<tr><th>항목</th><th>논문 부록 A.3</th><th>공개 구현</th></tr>
+<tr><td>학습 길이</td><td>6만 스텝</td><td>기본 5에포크</td></tr>
+<tr><td>포인트 수</td><td>이미지당 128개</td><td>두 뷰 각각 SA-1B는 64개, 라벨 데이터는 16개</td></tr>
+<tr><td>Attention loss</td><td>BCE + Dice</td><td>Focal + Dice</td></tr>
+<tr><td>증류</td><td>코사인 거리</td><td>두 뷰 간 유사도 행렬에 L1 손실도 적용</td></tr>
+</table></div>
+<p>논문과 학습량을 맞추려면 종료 시점과 코사인 스케줄을 모두 6만 스텝에 맞춰야 한다. 어떤 손실을 사용했는지도 기록해야 결과를 해석할 수 있다. <a href="https://github.com/savya08/T-REN/blob/main/configs/train_dinov3_vitl16.yaml">설정</a> · <a href="https://github.com/savya08/T-REN/blob/main/dataloader.py#L623-L642">데이터 로더</a> · <a href="https://github.com/savya08/T-REN/blob/main/train.py#L144-L311">손실 코드</a></p></details>
+<details><summary>3. 분할은 SAM 3가 더 잘하는데 T-REN은 언제 쓸까?</summary>
+<p>사진 속 자전거를 한 대씩 따려면 <a href="/blog/sam3/">SAM 3</a>를 쓰겠다. 이미 저장한 영상 수천 개를 여러 검색어로 반복해서 찾는다면 T-REN의 영역 벡터를 미리 색인해 두겠다. 새 검색어와 바로 내적할 수 있고 어느 위치와 시점에서 찾았는지도 남는다. SAM 3도 이미지 특징을 재사용할 수 있지만 새 개념마다 검출기를 거쳐야 한다. 두 논문에 영상 검색 성능을 직접 맞붙인 실험은 없다.</p></details>
+</section>
+<div class="resources"><a href="https://arxiv.org/pdf/2604.18573">Paper PDF</a><a href="https://text-aligned-ren.github.io/">Project</a><a href="https://github.com/savya08/T-REN">Official code</a><a href="/blog/">All posts</a></div></article></main><footer>© 2026 Byeongju Woo</footer></body></html>
